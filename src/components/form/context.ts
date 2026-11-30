@@ -18,6 +18,7 @@ export interface FormContextSnapshot {
   readonly innerBlock?: boolean;
   /** 自身或上级禁用来源；最终有效禁用取所有来源的逻辑或。 */
   readonly disabled?: boolean;
+  readonly autocomplete?: "on" | "off";
   readonly required?: boolean;
   /** FormItem 提供的后备字段名，不能当成控件显式设置的 name。 */
   readonly prop?: string;
@@ -26,10 +27,17 @@ export interface FormContextSnapshot {
   readonly multiple?: boolean;
 }
 
-/** 有效性通知数据；notifyFormValidity 与提供者的 notifyValidity 使用，供字段错误 UI 监听。 */
+/** 错误展示通知；实际有效性变化使用独立的 nativeValidity 事件。 */
 export interface FormFieldValidity {
   readonly valid: boolean;
   readonly message?: string;
+}
+
+export interface NativeFieldValidity extends FormFieldValidity {
+  readonly flags: Readonly<ValidityStateFlags>;
+  readonly constraintMessage?: string;
+  readonly willValidate: boolean;
+  readonly duringReset?: boolean;
 }
 
 /** 当前业务值快照；由已登记字段的 getSnapshot 返回，不是原生 FormData 提交条目。 */
@@ -58,12 +66,28 @@ export interface FormContextProvider {
   getSnapshot(): Readonly<FormContextSnapshot>;
   /** 字段挂载时登记，返回可重复调用的注销函数；移动／断开前由调用方执行注销。 */
   registerField(field: FormContextField): () => void;
+  fieldNameChanged?(field: FormContextField, name: string | undefined, previousName?: string): void;
+  fieldValidityCleared?(field: FormContextField): void;
+  fieldValueChanged?(field: FormContextField): void;
+  /** 组成员的值或有效禁用改变时，组需要重新计算提交值。 */
+  fieldStateChanged?(): void;
+  /** 组根据当前值决定成员的选中状态。 */
+  getFieldChecked?(target: EventTarget): boolean;
+  /** 用户操作组成员时，由组应用选中状态。 */
+  requestFieldChecked?(target: EventTarget, checked: boolean): void;
+  /** 单选组的成员供方向键导航使用。 */
+  getRadioMembers?(): readonly EventTarget[];
+  /** 用户编辑完成后，由表单按当前值校验该字段及依赖它的字段。 */
+  validateInput?(field: FormContextField): void;
 }
 
 /** createFormContextProvider 的返回接口；供宿主更新配置、通知错误并在销毁时清理登记。 */
 export interface ManagedFormContextProvider extends FormContextProvider {
+  registerField(field: FormContextField, initializeValidity?: () => void): () => boolean;
   /** 宿主读取当前字段列表的副本，不向外暴露内部 Set。 */
   getFields(): readonly FormContextField[];
+  getFieldsByName(name: string): readonly FormContextField[];
+  updateFieldName(field: FormContextField, name: string | undefined): boolean;
   /** 宿主属性变化时整体替换配置并通知字段，使已移除的配置恢复继承。 */
   updateConfiguration(snapshot: Readonly<FormContextSnapshot>): void;
   /** 校验协调方调用；仅向当前仍登记的字段发送有效性通知，不执行校验规则。 */
@@ -82,36 +106,70 @@ export function createFormContextProvider(
   initialSnapshot: Readonly<FormContextSnapshot> = {},
 ): ManagedFormContextProvider {
   let snapshot = { ...initialSnapshot };
-  const fields = new Set<FormContextField>();
   // 登记令牌保证旧注销函数不会删除同一字段的新一轮登记。
-  const registrations = new Map<FormContextField, object>();
+  const registrations = new Map<FormContextField, { name?: string; validityNotified: boolean }>();
+  let fieldsByName: Map<string, Set<FormContextField>> | undefined;
+
+  function removeFieldName(field: FormContextField, name: string | undefined): void {
+    if (!name || !fieldsByName) return;
+    const fields = fieldsByName.get(name);
+    fields?.delete(field);
+    if (fields?.size === 0) fieldsByName.delete(name);
+  }
+
   return {
     getSnapshot: () => ({ ...snapshot }),
-    getFields: () => [...fields],
-    registerField(field) {
-      const token = {};
-      fields.add(field);
+    getFields: () => [...registrations.keys()],
+    getFieldsByName: (name) => [...(fieldsByName?.get(name) ?? [])],
+    registerField(field, initializeValidity) {
+      const token = { name: registrations.get(field)?.name, validityNotified: false };
       registrations.set(field, token);
+      if (initializeValidity) {
+        queueMicrotask(() => {
+          if (registrations.get(field) === token && !token.validityNotified) initializeValidity();
+        });
+      }
       return () => {
-        if (registrations.get(field) !== token) return;
-        registrations.delete(field);
-        fields.delete(field);
+        if (registrations.get(field) !== token) return false;
+        removeFieldName(field, token.name);
+        return registrations.delete(field);
       };
+    },
+    updateFieldName(field, name) {
+      const token = registrations.get(field);
+      const nextName = name || undefined;
+      if (!token || token.name === nextName) return false;
+
+      removeFieldName(field, token.name);
+      token.name = nextName;
+      if (nextName) {
+        fieldsByName ??= new Map();
+        let fields = fieldsByName.get(nextName);
+        if (!fields) {
+          fields = new Set();
+          fieldsByName.set(nextName, fields);
+        }
+        fields.add(field);
+      }
+      return true;
     },
     updateConfiguration(nextSnapshot) {
       snapshot = { ...nextSnapshot };
       // 固定本轮接收者；回调中新登记的字段等下一轮更新，已注销的字段跳过。
-      const recipients = Array.from(fields);
+      const recipients = [...registrations.keys()];
       for (const field of recipients) {
-        if (fields.has(field)) notifyFormConfiguration(field.target, snapshot);
+        if (registrations.has(field)) notifyFormConfiguration(field.target, snapshot);
       }
     },
     notifyValidity(field, validity) {
-      if (fields.has(field)) notifyFormValidity(field.target, validity);
+      const token = registrations.get(field);
+      if (!token) return;
+      token.validityNotified = true;
+      notifyFormValidity(field.target, validity);
     },
     dispose() {
-      fields.clear();
       registrations.clear();
+      fieldsByName?.clear();
     },
   };
 }
@@ -121,6 +179,7 @@ export const FORM_CONTEXT_EVENTS = {
   request: "l-form-context-request",
   configuration: "l-form-context-configuration",
   validity: "l-form-context-validity",
+  nativeValidity: "l-form-field-validity-change",
 } as const;
 
 /** 仅供 provideFormContext／requestFormContext 使用的同步请求载荷；最近提供者写入响应。 */
@@ -186,9 +245,8 @@ export function notifyFormConfiguration(
 }
 
 /**
- * 向约定的字段目标发送有效性副本；提供者 notifyValidity 调用此函数。
- * 当前协议测试验证定向分发；未来由字段／FormItem 的 UI 协调层监听。
- * 不冒泡、不跨树，不触发用户 change，不代替 setValidity 或业务规则执行。
+ * 向字段或 FormItem 发送错误展示状态。提供者 notifyValidity 调用此函数。
+ * 事件不冒泡、不跨树，只更新视图。实际有效性由字段同步。
  */
 export function notifyFormValidity(
   target: EventTarget,

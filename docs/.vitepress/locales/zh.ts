@@ -233,6 +233,7 @@ export const zh: LocaleConfig<DefaultTheme.Config>[string] = {
             text: "DescriptionPanel 简介面板",
             link: "/components/description_panel",
           },
+          { text: "Login 登录", link: "/components/login" },
         ],
       },
     ],

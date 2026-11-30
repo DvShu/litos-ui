@@ -233,6 +233,7 @@ export const en: LocaleConfig<DefaultTheme.Config>[string] = {
             text: "DescriptionPanel",
             link: "/en/components/description_panel",
           },
+          { text: "Login", link: "/en/components/login" },
         ],
       },
     ],

@@ -37,7 +37,6 @@ export default class Switch extends FormInner {
     initAttr(this);
     this.loadStyleText(css);
     super.connectedCallback();
-    this.pushValueChange();
     this.#renderAction();
     on(this, "click", this.#click);
   }
@@ -66,6 +65,7 @@ export default class Switch extends FormInner {
   #click = (_e: Event) => {
     if (this.isDisabled()) return;
     this.setValue(!this.value);
+    this.validateInput();
     this.emit("change");
   };
 

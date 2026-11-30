@@ -1,5 +1,4 @@
 export * from "./utils";
-export type { Signal, SignalStop } from "./utils/signal_types";
 export { set as addClickOutside, remove as removeClickOutside } from "./utils/clickoutside";
 
 export { default as BaseComponent } from "./base";
@@ -85,6 +84,8 @@ export { default as CarouselItem } from "./carousel/item";
 export { default as Qrcode } from "./qrcode";
 
 export { default as DescriptionPanel } from "./description_panel";
+export { default as Login } from "./login";
+export type { LoginAuthenticate, LoginCredentials } from "./login";
 
 export { default as Pagination } from "./pagination";
 
