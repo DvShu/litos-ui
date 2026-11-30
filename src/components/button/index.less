@@ -33,15 +33,15 @@
 
 /* 按钮尺寸 */
 :host(.l-btn-small) {
-  --l-btn-height: 24px;
   --l-btn-padding: 0 7px;
+  height: calc(var(--l-btn-height, 32px) - 4px);
 }
 
 :host(.l-btn-large) {
   --l-border-radius: 6px;
-  --l-btn-height: 40px;
   --l-btn-padding: 0 15px;
   font-size: 16px;
+  height: calc(var(--l-btn-height, 32px) + 4px);
 }
 
 /* 原生按钮的基础样式 */
