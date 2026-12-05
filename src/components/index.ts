@@ -46,6 +46,9 @@ export { default as CopyIcon } from "./icon/copy";
 export { default as PlusIcon } from "./icon/plus";
 export { default as MinusIcon } from "./icon/minus";
 export { default as EyeOutlineIcon } from "./icon/eye_outline";
+export { default as EyeOffOutlineIcon } from "./icon/eye_off_outline";
+export { default as MailOutlineIcon } from "./icon/mail_outline";
+export { default as MobileOutlineIcon } from "./icon/mobile_outline";
 export { default as DeleteIcon } from "./icon/delete";
 export { default as PictureIcon } from "./icon/picture";
 
@@ -85,7 +88,19 @@ export { default as Qrcode } from "./qrcode";
 
 export { default as DescriptionPanel } from "./description_panel";
 export { default as Login } from "./login";
-export type { LoginAuthenticate, LoginCredentials } from "./login";
+export type {
+  LoginAgreementClickDetail,
+  LoginCredentials,
+  LoginEmailCodeRequest,
+  LoginEmailCredentials,
+  LoginEventMap,
+  LoginMethod,
+  LoginPhoneCredentials,
+  LoginRegistration,
+  LoginSendCodeDetail,
+  LoginSubmitDetail,
+  LoginView,
+} from "./login";
 
 export { default as Pagination } from "./pagination";
 

@@ -68,7 +68,7 @@ export default class Carousel extends BaseComponent {
 
   connectedCallback(): void {
     this.loadStyleText(css);
-    this.style.setProperty("--carousel-width", `${Math.floor(this.clientWidth)}px`);
+    this.style.setProperty("--l-carousel-width", `${Math.floor(this.clientWidth)}px`);
     // 手动设置高度
     const height = getAttr(this, "height");
     if (height) {

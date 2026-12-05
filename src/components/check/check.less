@@ -19,7 +19,7 @@
   opacity: 0;
 }
 
-:host(:focus-within) {
+.l-check__input:focus-visible + :is(.l-check__inner, .l-check__label) {
   outline: 2px solid var(--l-primary-color, #722ed1);
   outline-offset: 2px;
 }

@@ -41,15 +41,15 @@
  */
 :where(a) {
   text-decoration: none;
-  color: #4998f6;
+  color: var(--l-primary-color, #4998f6);
   cursor: pointer;
   transition: color 0.3s;
 }
 :where(a):hover {
-  color: #5ba2f7; /* less tint(#4998f6, 10%) */
+  color: var(--l-primary-color-dark1, #5ba2f7); /* less tint(#4998f6, 10%) */
 }
 :where(a):active {
-  color: #64a7f7; /* less tint(#4998f6, 15%) */
+  color: var(--l-primary-color-dark2, #64a7f7); /* less tint(#4998f6, 15%) */
 }
 
 :where(p) {

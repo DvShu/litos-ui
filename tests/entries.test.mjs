@@ -457,7 +457,8 @@ import Base from "litos-ui/base";
 import Message from "litos-ui/message";
 import { type UploadFile } from "litos-ui/upload";
 import { type Column } from "litos-ui/table";
-import { Radio, Checkbox, Collapse, CollapseItem } from "litos-ui";
+import { Radio, Checkbox, Collapse, CollapseItem, type LoginAgreementClickDetail, type LoginEventMap, type LoginMethod } from "litos-ui";
+import Login, { type LoginView, type LoginSubmitDetail, type LoginSendCodeDetail } from "litos-ui/login";
 import RadioEntry from "litos-ui/radio";
 import CheckboxEntry from "litos-ui/checkbox";
 import CollapseEntry from "litos-ui/collapse";
@@ -506,11 +507,54 @@ const collapse = (
     />
   </l-collapse>
 );
+declare const loginElement: Login;
+const loginView: LoginView = "login";
+const loginMethod: LoginMethod = "phone";
+loginElement.view = loginView;
+loginElement.syncHistory = true;
+loginElement.loginMethod = loginMethod;
+loginElement.loading = true;
+const onLoginSubmit = (event: LoginEventMap["submit"]) => {
+  void event.detail.action;
+};
+loginElement.addEventListener("submit", onLoginSubmit);
+loginElement.removeEventListener("submit", onLoginSubmit);
+loginElement.addEventListener("submit", (event) => {
+  const detail: LoginSubmitDetail = event.detail;
+  if (detail.action === "phone-login") void detail.params.phone;
+});
+loginElement.addEventListener("send-code", (event) => {
+  const detail: LoginSendCodeDetail = event.detail;
+  if ("email" in detail.params) void detail.params.purpose;
+});
+loginElement.addEventListener("agreement-click", (event) => {
+  const detail: LoginAgreementClickDetail = event.detail;
+  void detail.type;
+});
+loginElement.addEventListener("keydown", (event) => { void event.key; });
+const login = (
+  <l-login view={loginView} sync-history login-method={loginMethod} show-method-switch="false" show-image="false" reverse loading loading-text="Checking…"
+    onsubmit={(event) => {
+      const detail: LoginSubmitDetail = event.detail;
+      if (detail.action === "phone-login") {
+        const code: string = detail.params.code;
+        void code;
+      }
+    }} onsend-code={(event) => {
+      const detail: LoginSendCodeDetail = event.detail;
+      if ("email" in detail.params) void detail.params.purpose;
+    }} show-terms show-privacy terms-url="/terms" privacy-url="/privacy" onagreement-click={(event) => {
+    const detail: LoginAgreementClickDetail = event.detail;
+    const type: "terms" | "privacy" = detail.type;
+    void type;
+  }} />
+);
 const ctor: typeof HTMLElement = Button;
+const methodIcons = [<l-mail-outline-icon />, <l-mobile-outline-icon />];
 const base: typeof HTMLElement = Base;
 const upload: UploadFile[] = [];
 const columns: Column[] = [];
-void [ctor, base, upload, columns, Message.success, formProps, inputProps, materialProps, collapseCtor, itemCtor, collapse];
+void [ctor, base, upload, columns, Message.success, formProps, inputProps, materialProps, collapseCtor, itemCtor, collapse, login, methodIcons];
 `;
   writeFileSync(path.join(consumer, "index.tsx"), source);
   writeFileSync(

@@ -12,7 +12,7 @@ for (const [name, path] of [
   ["on-demand package entry", "../lib/entries/login.js"],
 ]) {
   test(
-    `Login native controls, authentication, and lifecycle in Chromium (${name})`,
+    `Login native controls, events, and lifecycle in Chromium (${name})`,
     {
       skip:
         !browser && "Set LOGIN_TEST_BROWSER to a Chromium executable after running pnpm lib:build",
@@ -31,7 +31,14 @@ for (const [name, path] of [
         configFile: false,
         logLevel: "error",
         define: { __LOGIN_SOURCE__: JSON.stringify(source) },
-        ...(source && { resolve: { alias: { "litos-ui/login": entry } } }),
+        ...(source && {
+          resolve: {
+            alias: {
+              "litos-ui/login": entry,
+              "litos-ui": fileURLToPath(new URL("../src/components/index.ts", import.meta.url)),
+            },
+          },
+        }),
         build: {
           write: false,
           minify: false,
@@ -101,7 +108,17 @@ for (const [name, path] of [
             "verifyErrorsAndReset",
             "verifyDisabled",
             "verifyReconnect",
-            "verifySynchronousCallback",
+            "verifyFrameUpdates",
+            "verifyAttributeUpdates",
+            "verifyImageLayout",
+            "verifyLogoSource",
+            "verifyFieldFocus",
+            "verifyAgreements",
+            "verifyAgreementUrls",
+            "verifyLoginModes",
+            "verifyExternalLoading",
+            "verifyDemoRequestOnFormSwitch",
+            "verifyHistorySync",
           ]) {
             await invoke(method);
           }

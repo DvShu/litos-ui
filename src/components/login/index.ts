@@ -1,4 +1,14 @@
+import { $$ } from "utilane/browser";
 import BaseComponent from "../base";
+import type Button from "../button";
+import type Checkbox from "../check/checkbox";
+import type Form from "../form";
+import { readFormBooleanAttribute } from "../form/context";
+import EyeOffOutlineIcon from "../icon/eye_off_outline";
+import EyeOutlineIcon from "../icon/eye_outline";
+import MailOutlineIcon from "../icon/mail_outline";
+import MobileOutlineIcon from "../icon/mobile_outline";
+import type Input from "../input";
 import css from "./index.less?inline";
 
 export interface LoginCredentials {
@@ -6,231 +16,1127 @@ export interface LoginCredentials {
   password: string;
 }
 
-export type LoginAuthenticate = (
-  credentials: LoginCredentials,
-  signal: AbortSignal,
-) => void | Promise<void>;
+export interface LoginAgreementClickDetail {
+  type: "terms" | "privacy";
+}
+
+export type LoginView = "login" | "forgot-password" | "register";
+export type LoginMethod = "email" | "phone";
+
+export interface LoginPhoneCredentials {
+  phone: string;
+  code: string;
+}
+
+export interface LoginEmailCredentials {
+  email: string;
+  code: string;
+  password: string;
+}
+
+export type LoginRegistration = LoginEmailCredentials;
+type LoginEmailCodePurpose = Exclude<LoginView, "login">;
+export interface LoginEmailCodeRequest {
+  email: string;
+  purpose: LoginEmailCodePurpose;
+}
+
+export type LoginSubmitDetail =
+  | { action: "login"; params: LoginCredentials }
+  | { action: "phone-login"; params: LoginPhoneCredentials }
+  | { action: "register"; params: LoginRegistration }
+  | { action: "reset-password"; params: LoginEmailCredentials };
+
+export type LoginSendCodeDetail = { params: { phone: string } | LoginEmailCodeRequest };
+
+export interface LoginEventMap {
+  submit: CustomEvent<LoginSubmitDetail>;
+  "send-code": CustomEvent<LoginSendCodeDetail>;
+  "agreement-click": CustomEvent<LoginAgreementClickDetail>;
+}
+
+type LoginMode = LoginMethod | LoginEmailCodePurpose;
+
+const fieldOptions = {
+  username: { type: "email", inputmode: "email", enterkeyhint: "next" },
+  phone: { type: "tel", inputmode: "tel", enterkeyhint: "next", pattern: "\\+?[0-9]{6,15}" },
+  code: { type: "text", inputmode: "numeric", enterkeyhint: "go", pattern: "[0-9]+" },
+  password: { type: "password", enterkeyhint: "go" },
+  confirmation: { type: "password", enterkeyhint: "go" },
+};
+type FieldName = keyof typeof fieldOptions;
+const fieldNames = Object.keys(fieldOptions) as FieldName[];
 
 const messages = {
   zh: {
     heading: "登录",
-    username: "账号",
+    username: "邮箱",
     password: "密码",
+    confirmation: "确认密码",
+    newPassword: "新密码",
+    newConfirmation: "确认新密码",
+    phone: "手机号",
+    code: "验证码",
+    usernamePlaceholder: "请输入邮箱",
+    passwordPlaceholder: "请输入密码",
+    confirmationPlaceholder: "请再次输入密码",
+    newPasswordPlaceholder: "请输入新密码",
+    newConfirmationPlaceholder: "请再次输入新密码",
+    phonePlaceholder: "请输入手机号",
+    codePlaceholder: "请输入验证码",
     reveal: "显示密码",
     submit: "登录",
-    pending: "登录中…",
-    error: "登录失败，请检查账号和密码后重试。",
+    methodLabel: "登录方式",
+    emailMethod: "邮箱",
+    phoneMethod: "手机号",
+    forgot: "忘记密码？",
+    registerLink: "没有账号？前往注册",
+    back: "返回登录",
+    forgotHeading: "找回密码",
+    registerHeading: "注册",
+    resetSubmit: "重置密码",
+    registerSubmit: "注册",
+    sendCode: "获取验证码",
+    passwordMismatch: "两次输入的密码不一致。",
+    agree: "我已阅读并同意 ",
+    terms: "服务协议",
+    privacy: "隐私协议",
+    and: " 和 ",
+    agreementRequired: "请先勾选同意协议。",
   },
   en: {
     heading: "Sign in",
-    username: "Username",
+    username: "Email",
     password: "Password",
+    confirmation: "Confirm password",
+    newPassword: "New password",
+    newConfirmation: "Confirm new password",
+    phone: "Phone number",
+    code: "Verification code",
+    usernamePlaceholder: "Enter your email",
+    passwordPlaceholder: "Enter your password",
+    confirmationPlaceholder: "Enter your password again",
+    newPasswordPlaceholder: "Enter your new password",
+    newConfirmationPlaceholder: "Enter your new password again",
+    phonePlaceholder: "Enter your phone number",
+    codePlaceholder: "Enter the verification code",
     reveal: "Show password",
     submit: "Sign in",
-    pending: "Signing in…",
-    error: "Sign-in failed. Check your username and password and try again.",
+    methodLabel: "Sign-in method",
+    emailMethod: "Email",
+    phoneMethod: "Phone",
+    forgot: "Forgot password?",
+    registerLink: "No account? Sign up",
+    back: "Back to sign in",
+    forgotHeading: "Reset password",
+    registerHeading: "Sign up",
+    resetSubmit: "Reset password",
+    registerSubmit: "Sign up",
+    sendCode: "Get code",
+    passwordMismatch: "The passwords do not match.",
+    agree: "I have read and agree to the ",
+    terms: "Terms of Service",
+    privacy: "Privacy Policy",
+    and: " and ",
+    agreementRequired: "Please agree to the policies before signing in.",
   },
 };
 
 interface LoginState {
+  view: LoginView;
+  syncHistory: boolean;
+  loginMethod: LoginMethod;
+  showMethodSwitch: boolean;
+  showImage: boolean;
+  heading: string;
+  description: string;
+  locale: keyof typeof messages;
+  disabled: boolean;
+  loading: boolean;
+  loadingText: string;
+  errorText: string;
+  logoSrc: string | null;
+  logoAlt: string;
+  imageSrc: string | null;
+  imageAlt: string;
+  showTerms: boolean;
+  showPrivacy: boolean;
+  termsUrl: string;
+  privacyUrl: string;
+  agreementInvalid: boolean;
   reveal: boolean;
-  failed: boolean;
+}
+
+interface AgreementControls {
+  row: HTMLElement;
+  checkbox: Checkbox;
+  label: HTMLElement;
+  terms: HTMLAnchorElement;
+  separator: HTMLElement;
+  privacy: HTMLAnchorElement;
+  error: HTMLElement;
+}
+
+interface LoginControls {
+  form: Form;
+  nativeForm: HTMLFormElement;
+  fields: Record<FieldName, { item: HTMLElement; input: Input; label: HTMLElement }>;
+  reveal: HTMLButtonElement;
+  sendCode: Button;
+  submit: Button;
+  methodSwitch: HTMLElement;
+  emailMethod: HTMLButtonElement;
+  phoneMethod: HTMLButtonElement;
+  emailMethodLabel: HTMLElement;
+  phoneMethodLabel: HTMLElement;
+  actions: HTMLElement;
+  forgot: HTMLAnchorElement;
+  register: HTMLAnchorElement;
+  back: HTMLAnchorElement;
+  heading: HTMLElement;
+  description: HTMLElement | null;
+  error: HTMLElement;
+  logo: HTMLImageElement;
+  visual: HTMLElement;
+  image: HTMLImageElement;
+  agreements: AgreementControls;
+}
+
+function readLoginView(value: string | null): LoginView {
+  return value === "register" || value === "forgot-password" ? value : "login";
+}
+
+function setText(node: HTMLElement, value: string) {
+  if (node.textContent !== value) node.textContent = value;
+}
+
+function renderLoginIcon({ baseName, paths }: { baseName: string; paths: string }) {
+  const tag = `l-${baseName}`;
+  const icon = $$(tag, { "aria-hidden": "true" });
+  // 手动注册 Login 的旧用法可以先显示相同的 SVG，注册图标后由其 Shadow DOM 接管。
+  if (!customElements.get(tag)) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.innerHTML = paths;
+    icon.append(svg);
+  }
+  return icon;
+}
+
+function setImageSource(
+  image: HTMLImageElement,
+  source: string | null,
+  container: HTMLElement = image,
+) {
+  if (image.getAttribute("src") === source) return;
+  container.hidden = source === null;
+  if (source) image.setAttribute("src", source);
+  else image.removeAttribute("src");
 }
 
 export default class Login extends BaseComponent<LoginState> {
+  declare addEventListener: (<K extends keyof LoginEventMap>(
+    type: K,
+    listener: (this: Login, event: LoginEventMap[K]) => void,
+    options?: boolean | AddEventListenerOptions,
+  ) => void) &
+    HTMLElement["addEventListener"];
+
+  declare removeEventListener: (<K extends keyof LoginEventMap>(
+    type: K,
+    listener: (this: Login, event: LoginEventMap[K]) => void,
+    options?: boolean | EventListenerOptions,
+  ) => void) &
+    HTMLElement["removeEventListener"];
+
   static baseName = "login";
   protected version = 2;
-  protected _state: LoginState = { reveal: false, failed: false };
-
-  private handler?: LoginAuthenticate;
-  private attempt?: AbortController;
-  private controls?: {
-    form: HTMLFormElement;
-    username: HTMLInputElement;
-    password: HTMLInputElement;
-    reveal: HTMLButtonElement;
-    submit: HTMLButtonElement;
-    heading: HTMLElement;
-    usernameLabel: HTMLElement;
-    passwordLabel: HTMLElement;
-    error: HTMLElement;
+  protected _state: LoginState = {
+    view: "login",
+    syncHistory: false,
+    loginMethod: "email",
+    showMethodSwitch: true,
+    showImage: true,
+    heading: "",
+    description: "",
+    locale: "zh",
+    disabled: false,
+    loading: false,
+    loadingText: "",
+    errorText: "",
+    logoSrc: null,
+    logoAlt: "",
+    imageSrc: null,
+    imageAlt: "",
+    showTerms: false,
+    showPrivacy: false,
+    termsUrl: "",
+    privacyUrl: "",
+    agreementInvalid: false,
+    reveal: false,
   };
 
+  private focusHeading = false;
+  private controls?: LoginControls;
+  private historyWindow?: Window;
+  private historyBackPending = false;
+
   static get observedAttributes() {
-    return ["heading", "locale", "disabled", "error-text"];
+    return [
+      "view",
+      "sync-history",
+      "login-method",
+      "show-method-switch",
+      "show-image",
+      "heading",
+      "description",
+      "locale",
+      "disabled",
+      "loading",
+      "loading-text",
+      "error-text",
+      "logo-src",
+      "logo-alt",
+      "image-src",
+      "image-alt",
+      "show-terms",
+      "show-privacy",
+      "terms-url",
+      "privacy-url",
+    ];
+  }
+
+  protected attributeChanged(name: string, _old: string | null, value: string | null): void {
+    const previousMode = this.mode;
+    switch (name) {
+      case "view":
+        this._state.view = readLoginView(value);
+        break;
+      case "sync-history":
+        this._state.syncHistory = value !== null;
+        break;
+      case "login-method":
+        this._state.loginMethod = value === "phone" ? "phone" : "email";
+        break;
+      case "show-method-switch":
+        this._state.showMethodSwitch = readFormBooleanAttribute(value) ?? true;
+        break;
+      case "show-image":
+        this._state.showImage = readFormBooleanAttribute(value) ?? true;
+        break;
+      case "heading":
+        this._state.heading = value?.trim() ?? "";
+        break;
+      case "description":
+        this._state.description = value?.trim() ?? "";
+        break;
+      case "locale":
+        this._state.locale = value?.toLowerCase().startsWith("en") ? "en" : "zh";
+        break;
+      case "disabled":
+        this._state.disabled = value !== null;
+        break;
+      case "loading":
+        this._state.loading = readFormBooleanAttribute(value) ?? false;
+        break;
+      case "loading-text":
+        this._state.loadingText = value?.trim() ?? "";
+        break;
+      case "error-text":
+        this._state.errorText = value?.trim() ?? "";
+        break;
+      case "logo-src":
+        this._state.logoSrc = value?.trim() || null;
+        break;
+      case "logo-alt":
+        this._state.logoAlt = value ?? "";
+        break;
+      case "image-src":
+        this._state.imageSrc = value?.trim() || null;
+        break;
+      case "image-alt":
+        this._state.imageAlt = value ?? "";
+        break;
+      case "show-terms":
+        this._state.showTerms = value !== null;
+        break;
+      case "show-privacy":
+        this._state.showPrivacy = value !== null;
+        break;
+      case "terms-url":
+        this._state.termsUrl = value?.trim() ?? "";
+        break;
+      case "privacy-url":
+        this._state.privacyUrl = value?.trim() ?? "";
+        break;
+    }
+    if (previousMode !== this.mode) {
+      this._state.reveal = false;
+      this._state.agreementInvalid = false;
+    }
+    if (name === "view") this.writeHistoryView();
+    else if (name === "sync-history" && this.rendered && this.isConnected)
+      this.updateHistoryListener();
+  }
+
+  private get mode(): LoginMode {
+    return this.view === "login" ? this.loginMethod : this.view;
+  }
+
+  get view(): LoginView {
+    return this._state.view;
+  }
+
+  set view(value: LoginView) {
+    this.setAttribute("view", value);
+  }
+
+  get syncHistory(): boolean {
+    return this._state.syncHistory;
+  }
+
+  set syncHistory(value: boolean) {
+    this.toggleAttribute("sync-history", Boolean(value));
+  }
+
+  get loginMethod(): LoginMethod {
+    return this._state.loginMethod;
+  }
+
+  set loginMethod(value: LoginMethod) {
+    this.setAttribute("login-method", value);
   }
 
   get disabled(): boolean {
-    return this.hasAttribute("disabled");
+    return this._state.disabled;
   }
 
   set disabled(value: boolean) {
     this.toggleAttribute("disabled", Boolean(value));
   }
 
-  get authenticate(): LoginAuthenticate | undefined {
-    return this.handler;
+  get loading(): boolean {
+    return this._state.loading;
   }
 
-  set authenticate(value: LoginAuthenticate | undefined) {
-    this.handler = typeof value === "function" ? value : undefined;
-    this.sync();
+  set loading(value: boolean) {
+    if (value) this.setAttribute("loading", "");
+    else this.removeAttribute("loading");
   }
 
   render_v2() {
+    // 重放升级前的实例属性，让 setter 在首次渲染前同步初始状态。
+    for (const name of ["view", "syncHistory", "loginMethod", "disabled", "loading"] as const) {
+      if (!Object.hasOwn(this, name)) continue;
+      const value = this[name];
+      Reflect.deleteProperty(this, name);
+      Reflect.set(this, name, value);
+    }
+    const win = this.ownerDocument.defaultView;
+    if (this.syncHistory && win) this.readHistoryView(win);
+    // 首次渲染会应用完整状态，清空这些变更可避免挂载后重复更新。
+    this._changedProperties.clear();
+    return { style: css, template: this.render() };
+  }
+
+  render() {
+    const reveal = $$(
+      "button",
+      {
+        class: "reveal",
+        part: "reveal",
+        type: "button",
+        "aria-controls": "login-password",
+      },
+      [renderLoginIcon(EyeOutlineIcon), renderLoginIcon(EyeOffOutlineIcon)],
+    );
+    const sendCode = $$("l-button", {
+      class: "send-code",
+      exportparts: "default: send-code",
+      "html-type": "button",
+      type: "primary",
+      text: true,
+      shape: "round",
+    });
+    const fields = $$("l-form", { "label-position": "top", "inner-block": true }, [
+      $$(
+        "header",
+        { part: "header" },
+        $$("h2", { id: "login-heading", part: "heading", tabindex: "-1" }),
+      ),
+      $$("div", { class: "method-switch", part: "method-switch", role: "group", hidden: true }, [
+        $$("button", { type: "button", "data-method": "email" }, [
+          renderLoginIcon(MailOutlineIcon),
+          $$("span"),
+        ]),
+        $$("button", { type: "button", "data-method": "phone" }, [
+          renderLoginIcon(MobileOutlineIcon),
+          $$("span"),
+        ]),
+      ]),
+      this.renderField("username"),
+      this.renderField("phone"),
+      this.renderField("code", sendCode),
+      this.renderField("password", reveal),
+      this.renderField("confirmation"),
+      this.renderAgreements(),
+      $$("div", { class: "submit-area" }, [
+        $$("l-button", {
+          exportparts: "default: submit",
+          class: "submit",
+          type: "primary",
+          shape: "round",
+          "html-type": "submit",
+          block: true,
+        }),
+        $$("div", { class: "view-actions", hidden: true }, [
+          $$("a", { href: "#", "data-view": "forgot-password" }),
+          $$("a", { href: "#", "data-view": "register" }),
+          $$("a", { href: "#", "data-view": "login" }),
+        ]),
+      ]),
+      $$("div", { class: "error", part: "error", role: "alert" }),
+      $$("slot", { name: "footer" }),
+    ]);
+    const template = document.createDocumentFragment();
+    template.append(
+      $$("div", { class: "form-panel" }, [
+        $$("div", { class: "brand" }, [
+          $$(
+            "slot",
+            { name: "brand" },
+            $$("img", { class: "logo", part: "logo", alt: "", hidden: true }),
+          ),
+          $$("div", { class: "language" }, $$("slot", { name: "language" })),
+        ]),
+        $$(
+          "form",
+          { part: "form", method: "post", autocomplete: "off", "aria-labelledby": "login-heading" },
+          fields,
+        ),
+      ]),
+      $$(
+        "div",
+        { class: "visual", part: "visual", hidden: true },
+        $$("img", { part: "image", alt: "" }),
+      ),
+    );
+    // 挂载前写入初始文案、表单状态和图片属性。
+    const controls = this.findControls(template);
+    this.updateAttributes(controls, new Set(Login.observedAttributes));
+    return template;
+  }
+
+  private renderField(name: FieldName, suffix?: HTMLElement) {
+    const id = `login-${name}`;
+    if (suffix) suffix.slot = "suffix";
+    return $$(
+      "l-form-item",
+      { prop: name },
+      $$("div", { class: "field" }, [
+        $$("label", { for: id }),
+        $$(
+          "l-input",
+          {
+            id,
+            exportparts: `default: ${name}`,
+            ...fieldOptions[name],
+            autocomplete: "off",
+            autocorrect: "off",
+            autocapitalize: "none",
+            spellcheck: "false",
+            required: true,
+          },
+          suffix,
+        ),
+      ]),
+    );
+  }
+
+  private renderAgreements() {
+    return $$("div", { class: "agreements", part: "agreements", hidden: true }, [
+      $$("l-checkbox", { id: "login-agreement-consent", autocomplete: "off" }, [
+        $$("span", { class: "agreement-label" }),
+        $$("a", { part: "terms-link", href: "#", hidden: true }),
+        $$("span", { class: "agreement-separator", hidden: true }),
+        $$("a", { part: "privacy-link", href: "#", hidden: true }),
+      ]),
+      $$("p", { id: "login-agreement-error", class: "agreement-error", role: "alert" }),
+    ]);
+  }
+
+  private findControls(root: ParentNode): LoginControls {
+    const visual = root.querySelector<HTMLElement>(".visual")!;
+    const fields = {} as LoginControls["fields"];
+    for (const name of fieldNames) {
+      const input = root.querySelector<Input>(`#login-${name}`)!;
+      fields[name] = {
+        input,
+        item: input.closest<HTMLElement>("l-form-item")!,
+        label: root.querySelector<HTMLElement>(`[for="login-${name}"]`)!,
+      };
+    }
     return {
-      style: css,
-      template: `
-        <form part="form" method="post" aria-labelledby="login-heading">
-          <header part="header">
-            <h2 id="login-heading" part="heading"></h2>
-          </header>
-          <div class="field">
-            <label for="login-username"></label>
-            <input id="login-username" part="username" name="username" type="text"
-              autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false"
-              enterkeyhint="next" required>
-          </div>
-          <div class="field">
-            <label for="login-password"></label>
-            <input id="login-password" part="password" name="password" type="password"
-              autocomplete="current-password" autocorrect="off" autocapitalize="none"
-              spellcheck="false" enterkeyhint="go" required>
-            <button class="reveal" part="reveal" type="button" aria-controls="login-password" aria-pressed="false"></button>
-          </div>
-          <button class="submit" part="submit" type="submit" disabled></button>
-          <div class="error" part="error" role="alert"></div>
-          <slot name="footer"></slot>
-        </form>`,
+      form: root.querySelector<Form>("l-form")!,
+      nativeForm: root.querySelector("form")!,
+      fields,
+      reveal: root.querySelector<HTMLButtonElement>(".reveal")!,
+      sendCode: root.querySelector<Button>(".send-code")!,
+      submit: root.querySelector<Button>(".submit")!,
+      methodSwitch: root.querySelector<HTMLElement>(".method-switch")!,
+      emailMethod: root.querySelector<HTMLButtonElement>('[data-method="email"]')!,
+      phoneMethod: root.querySelector<HTMLButtonElement>('[data-method="phone"]')!,
+      emailMethodLabel: root.querySelector<HTMLElement>('[data-method="email"] > span')!,
+      phoneMethodLabel: root.querySelector<HTMLElement>('[data-method="phone"] > span')!,
+      actions: root.querySelector<HTMLElement>(".view-actions")!,
+      forgot: root.querySelector<HTMLAnchorElement>('[data-view="forgot-password"]')!,
+      register: root.querySelector<HTMLAnchorElement>('[data-view="register"]')!,
+      back: root.querySelector<HTMLAnchorElement>('[data-view="login"]')!,
+      heading: root.querySelector<HTMLElement>("#login-heading")!,
+      description: root.querySelector<HTMLElement>('[part="description"]'),
+      error: root.querySelector<HTMLElement>(".error")!,
+      logo: root.querySelector<HTMLImageElement>('[part="logo"]')!,
+      visual,
+      image: root.querySelector<HTMLImageElement>('[part="image"]')!,
+      agreements: {
+        row: root.querySelector<HTMLElement>(".agreements")!,
+        checkbox: root.querySelector<Checkbox>("#login-agreement-consent")!,
+        label: root.querySelector<HTMLElement>(".agreement-label")!,
+        terms: root.querySelector<HTMLAnchorElement>('[part="terms-link"]')!,
+        separator: root.querySelector<HTMLElement>(".agreement-separator")!,
+        privacy: root.querySelector<HTMLAnchorElement>('[part="privacy-link"]')!,
+        error: root.querySelector<HTMLElement>("#login-agreement-error")!,
+      },
     };
   }
 
   afterInit() {
-    const root = this.root;
-    this.controls = {
-      form: root.querySelector("form")!,
-      username: root.querySelector<HTMLInputElement>("#login-username")!,
-      password: root.querySelector<HTMLInputElement>("#login-password")!,
-      reveal: root.querySelector<HTMLButtonElement>(".reveal")!,
-      submit: root.querySelector<HTMLButtonElement>(".submit")!,
-      heading: root.querySelector<HTMLElement>("#login-heading")!,
-      usernameLabel: root.querySelector<HTMLElement>('[for="login-username"]')!,
-      passwordLabel: root.querySelector<HTMLElement>('[for="login-password"]')!,
-      error: root.querySelector<HTMLElement>(".error")!,
-    };
-    this.controls.form.addEventListener("submit", this.onSubmit);
-    this.controls.form.addEventListener("input", this.clearError);
-    this.controls.reveal.addEventListener("click", this.togglePassword);
-    if (Object.hasOwn(this, "authenticate")) {
-      const handler = this.authenticate;
-      Reflect.deleteProperty(this, "authenticate");
-      this.authenticate = handler;
+    // 基类会序列化布局并重新生成 Shadow DOM，事件监听要绑定到实际挂载的节点。
+    this.controls = this.findControls(this.root);
+    this.updateHistoryListener();
+    for (const { input } of Object.values(this.controls.fields)) this.keepChangeLocal(input);
+    const { checkbox, terms, privacy } = this.controls.agreements;
+    this.keepChangeLocal(checkbox);
+    checkbox.addEventListener("invalid", this.onAgreementInvalid);
+    checkbox.addEventListener("change", this.onAgreementChange);
+    // 协议链接需要在点击冒泡到复选框前拦截，避免改变勾选状态。
+    for (const link of [terms, privacy]) {
+      link.addEventListener("click", this.onAgreementClick);
+      link.addEventListener("auxclick", this.onAgreementClick);
     }
-    this.sync();
+    // Cancel before Form's bridge can publish its usual submit event with the field values.
+    this.controls.nativeForm.addEventListener("submit", this.onSubmit, true);
+    this.controls.form.addEventListener("input", this.clearPasswordMismatch);
+    this.root.addEventListener("click", this.onControlClick);
+    this.root.addEventListener("auxclick", this.onControlClick);
+    for (const image of [this.controls.logo, this.controls.image]) {
+      image.addEventListener("load", this.updateImageVisibility);
+      image.addEventListener("error", this.updateImageVisibility);
+    }
   }
 
-  protected updateDOM() {
-    this.sync();
+  protected updateDOM(changed: Set<string>) {
+    if (this.controls) this.updateAttributes(this.controls, changed);
   }
 
   beforeDestroy() {
+    this.removeHistoryListener();
     const controls = this.controls;
-    controls?.form.removeEventListener("submit", this.onSubmit);
-    controls?.form.removeEventListener("input", this.clearError);
-    controls?.reveal.removeEventListener("click", this.togglePassword);
+    controls?.nativeForm.removeEventListener("submit", this.onSubmit, true);
+    controls?.form.removeEventListener("input", this.clearPasswordMismatch);
+    this.root.removeEventListener("click", this.onControlClick);
+    this.root.removeEventListener("auxclick", this.onControlClick);
+    if (controls) {
+      const { checkbox, terms, privacy } = controls.agreements;
+      checkbox.removeEventListener("invalid", this.onAgreementInvalid);
+      checkbox.removeEventListener("change", this.onAgreementChange);
+      for (const link of [terms, privacy]) {
+        link.removeEventListener("click", this.onAgreementClick);
+        link.removeEventListener("auxclick", this.onAgreementClick);
+      }
+      for (const image of [controls.logo, controls.image]) {
+        image.removeEventListener("load", this.updateImageVisibility);
+        image.removeEventListener("error", this.updateImageVisibility);
+      }
+    }
     this.reset();
+    this.focusHeading = false;
     this.controls = undefined;
   }
 
-  /** Clear both fields and cancel the current authentication attempt. */
-  reset(): void {
-    const attempt = this.attempt;
-    this.attempt = undefined;
-    this._state = { reveal: false, failed: false };
-    if (this.controls) {
-      this.controls.username.value = "";
-      this.controls.password.value = "";
-      this.sync();
-    }
-    attempt?.abort();
+  private updateHistoryListener() {
+    this.removeHistoryListener();
+    const win = this.ownerDocument.defaultView;
+    if (!this.syncHistory || !win) return;
+    this.historyWindow = win;
+    win.addEventListener("popstate", this.onHistoryPopState);
+    this.readHistoryView(win);
   }
 
-  private sync() {
+  private removeHistoryListener() {
+    this.historyWindow?.removeEventListener("popstate", this.onHistoryPopState);
+    this.historyWindow = undefined;
+    this.historyBackPending = false;
+  }
+
+  private readHistoryView(win: Window, focus = false) {
+    const view = readLoginView(new URLSearchParams(win.location.search).get("view"));
+    if (view === this.view) return;
+    if (focus) this.focusHeading = true;
+    this.view = view;
+  }
+
+  private onHistoryPopState = () => {
+    this.historyBackPending = false;
+    if (this.historyWindow) this.readHistoryView(this.historyWindow, true);
+  };
+
+  private writeHistoryView() {
+    const win = this.historyWindow;
+    if (!win) return;
+    const url = new URL(win.location.href);
+    const previousView = readLoginView(url.searchParams.get("view"));
+    const view = this.view;
+    // popstate 先更新 URL，因此回写 view 时无需新增历史记录。
+    if (previousView === view) return;
+
+    const state = { ...win.history.state };
+    url.searchParams.delete("view");
+    if (view === "login") {
+      delete state.litosLoginBackUrl;
+      win.history.replaceState(state, "", url);
+      return;
+    }
+    state.litosLoginBackUrl = previousView === "login" ? url.href : undefined;
+    url.searchParams.set("view", view);
+    win.history.pushState(state, "", url);
+  }
+
+  private returnToLoginFromHistory(): boolean {
+    const win = this.historyWindow;
+    if (!win || this.view === "login") return false;
+    const url = new URL(win.location.href);
+    url.searchParams.delete("view");
+    // 只有从同一个登录地址进入时，才实际回退一条记录。
+    if (win.history.state?.litosLoginBackUrl !== url.href) return false;
+    if (!this.historyBackPending) {
+      this.historyBackPending = true;
+      win.history.back();
+    }
+    return true;
+  }
+
+  /** Reset fields and validation. */
+  reset(): void {
+    const { controls } = this;
+    this._state.reveal = false;
+    this._state.agreementInvalid = false;
+    controls?.fields.confirmation.input.setValidity();
+    controls?.form.reset();
+    if (controls) {
+      this.updatePasswordVisibility(controls);
+      this.updateAgreementError(controls.agreements);
+    }
+  }
+
+  private updateAttributes(controls: LoginControls, changed: ReadonlySet<string>) {
+    const { locale, heading, description, logoSrc, logoAlt, imageSrc, imageAlt, showImage } =
+      this._state;
+    const text = messages[locale];
+    // 语言变化会影响默认文案，其余属性只刷新各自对应的节点。
+    const localeChanged = changed.has("locale");
+    const viewChanged = changed.has("view") || changed.has("login-method");
+    if (localeChanged) {
+      const lang = locale === "en" ? "en" : "zh-CN";
+      if (controls.nativeForm.lang !== lang) controls.nativeForm.lang = lang;
+      for (const name of ["username", "phone", "code"] as const) {
+        const { label, input } = controls.fields[name];
+        setText(label, text[name]);
+        input.setAttribute("placeholder", text[`${name}Placeholder`]);
+      }
+      controls.reveal.setAttribute("aria-label", text.reveal);
+      controls.methodSwitch.setAttribute("aria-label", text.methodLabel);
+      setText(controls.emailMethodLabel, text.emailMethod);
+      setText(controls.phoneMethodLabel, text.phoneMethod);
+      setText(controls.forgot, text.forgot);
+      setText(controls.register, text.registerLink);
+      setText(controls.back, text.back);
+    }
+    if (localeChanged || changed.has("view")) {
+      const recovering = this.view === "forgot-password";
+      const { password, confirmation } = controls.fields;
+      setText(password.label, recovering ? text.newPassword : text.password);
+      password.input.setAttribute(
+        "placeholder",
+        recovering ? text.newPasswordPlaceholder : text.passwordPlaceholder,
+      );
+      setText(confirmation.label, recovering ? text.newConfirmation : text.confirmation);
+      confirmation.input.setAttribute(
+        "placeholder",
+        recovering ? text.newConfirmationPlaceholder : text.confirmationPlaceholder,
+      );
+      if (localeChanged && this.controls && confirmation.input.validity.customError)
+        confirmation.input.setValidity({ customError: true }, text.passwordMismatch);
+    }
+    if (viewChanged) this.updateView(controls);
+    else if (changed.has("loading")) this.updateLoading(controls);
+    else if (localeChanged || changed.has("loading-text")) this.updateSubmitText(controls);
+    if (changed.has("view") || changed.has("show-method-switch"))
+      controls.methodSwitch.hidden = this.view !== "login" || !this._state.showMethodSwitch;
+    if (localeChanged || viewChanged || changed.has("heading")) {
+      const defaultHeading =
+        this.view === "register"
+          ? text.registerHeading
+          : this.view === "forgot-password"
+            ? text.forgotHeading
+            : text.heading;
+      setText(controls.heading, heading || defaultHeading);
+    }
+    if (changed.has("description")) {
+      if (!description) {
+        controls.description?.remove();
+        controls.description = null;
+      } else if (controls.description) {
+        setText(controls.description, description);
+      } else {
+        const paragraph = $$("p", { part: "description" });
+        paragraph.textContent = description;
+        controls.heading.after(paragraph);
+        controls.description = paragraph;
+      }
+    }
+    if (changed.has("error-text")) setText(controls.error, this._state.errorText);
+    if (changed.has("disabled")) {
+      if (controls.form.disabled !== this.disabled) controls.form.disabled = this.disabled;
+      this.updateDisabledControls(controls);
+    }
+    if (changed.has("logo-src")) setImageSource(controls.logo, logoSrc);
+    if (changed.has("logo-alt") && controls.logo.alt !== logoAlt) controls.logo.alt = logoAlt;
+    if (changed.has("image-src")) setImageSource(controls.image, imageSrc, controls.visual);
+    if (changed.has("image-alt") && controls.image.alt !== imageAlt) controls.image.alt = imageAlt;
+    if (changed.has("show-image")) controls.visual.toggleAttribute("data-hide-image", !showImage);
+    if (localeChanged || viewChanged || changed.has("show-terms") || changed.has("show-privacy"))
+      this.updateAgreements(controls.agreements);
+    if (changed.has("terms-url"))
+      this.updateAgreementLink(controls.agreements.terms, this._state.termsUrl);
+    if (changed.has("privacy-url"))
+      this.updateAgreementLink(controls.agreements.privacy, this._state.privacyUrl);
+    if (this.focusHeading) {
+      this.focusHeading = false;
+      controls.heading.focus();
+    }
+  }
+
+  private updateView(controls: LoginControls) {
+    const mode = this.mode;
+    const phoneLogin = mode === "phone";
+    const confirmPassword = this.view !== "login";
+    const previousMode = controls.nativeForm.dataset.mode;
+    if (previousMode && previousMode !== mode) {
+      // 切换表单时保留联系方式，清除密码、验证码及上一表单的勾选。
+      controls.fields.password.input.value = "";
+      controls.fields.confirmation.input.value = "";
+      controls.fields.confirmation.input.setValidity();
+      controls.fields.code.input.value = "";
+      if (controls.agreements.checkbox.checked) controls.agreements.checkbox.checked = false;
+      controls.form.clearValidate();
+    }
+    controls.nativeForm.dataset.mode = mode;
+    const visible = {
+      username: !phoneLogin,
+      password: !phoneLogin,
+      phone: phoneLogin,
+      code: phoneLogin || confirmPassword,
+      confirmation: confirmPassword,
+    };
+    for (const name of fieldNames) {
+      const { item, input } = controls.fields[name];
+      const inactive = !visible[name];
+      item.hidden = inactive;
+      if (input.disabled !== inactive) input.disabled = inactive;
+    }
+    controls.fields.code.input.setAttribute("enterkeyhint", confirmPassword ? "next" : "go");
+    controls.fields.password.input.setAttribute("enterkeyhint", confirmPassword ? "next" : "go");
+    controls.emailMethod.setAttribute("aria-pressed", String(this.loginMethod === "email"));
+    controls.phoneMethod.setAttribute("aria-pressed", String(this.loginMethod === "phone"));
+    controls.actions.hidden = phoneLogin;
+    controls.forgot.hidden = mode !== "email";
+    controls.register.hidden = mode !== "email";
+    controls.back.hidden = this.view === "login";
+    this.updatePasswordVisibility(controls);
+    this.updateLoading(controls);
+  }
+
+  private updateAgreements(controls: AgreementControls) {
+    const locale = this._state.locale;
+    const showTerms = this.view !== "forgot-password" && this._state.showTerms;
+    const showPrivacy = this.view !== "forgot-password" && this._state.showPrivacy;
+    if (controls.terms.hidden !== !showTerms || controls.privacy.hidden !== !showPrivacy) {
+      // 展示的协议发生变化后，需要重新确认。
+      if (controls.checkbox.checked) controls.checkbox.checked = false;
+      this._state.agreementInvalid = false;
+    }
+    const hasAgreements = showTerms || showPrivacy;
+    controls.terms.hidden = !showTerms;
+    controls.privacy.hidden = !showPrivacy;
+    controls.row.hidden = !hasAgreements;
+    controls.checkbox.toggleAttribute("required", hasAgreements);
+    controls.separator.hidden = !(showTerms && showPrivacy);
+    const text = messages[locale];
+    setText(controls.label, text.agree);
+    setText(controls.terms, text.terms);
+    setText(controls.separator, text.and);
+    setText(controls.privacy, text.privacy);
+    this.updateAgreementError(controls);
+  }
+
+  private updateAgreementError({ checkbox, error }: AgreementControls) {
+    const { agreementInvalid, locale } = this._state;
+    setText(error, agreementInvalid ? messages[locale].agreementRequired : "");
+    if (agreementInvalid) checkbox.setAttribute("aria-describedby", error.id);
+    else checkbox.removeAttribute("aria-describedby");
+  }
+
+  private onAgreementInvalid = () => {
+    const agreements = this.controls?.agreements;
+    if (!agreements || agreements.row.hidden) return;
+    this._state.agreementInvalid = true;
+    this.updateAgreementError(agreements);
+  };
+
+  private onAgreementChange = () => {
+    const agreements = this.controls?.agreements;
+    if (!agreements?.checkbox.checked || !this._state.agreementInvalid) return;
+    this._state.agreementInvalid = false;
+    this.updateAgreementError(agreements);
+  };
+
+  private updateAgreementLink(link: HTMLAnchorElement, value: string): boolean {
+    let url: URL | undefined;
+    if (value) {
+      try {
+        const candidate = new URL(value, this.ownerDocument.baseURI);
+        if (
+          (candidate.protocol === "https:" || candidate.protocol === "http:") &&
+          !candidate.username &&
+          !candidate.password
+        )
+          url = candidate;
+      } catch {
+        // 无法解析的地址沿用 agreement-click。
+      }
+    }
+    const href = url?.href ?? "#";
+    if (link.getAttribute("href") !== href) link.setAttribute("href", href);
+    if (url) {
+      if (link.target !== "_blank") link.target = "_blank";
+      if (link.rel !== "noopener noreferrer") link.rel = "noopener noreferrer";
+    } else {
+      link.removeAttribute("target");
+      link.removeAttribute("rel");
+    }
+    return Boolean(url);
+  }
+
+  private onAgreementClick = (event: MouseEvent) => {
+    if (event.type === "auxclick" && event.button !== 1) return;
+    // 协议链接在复选框插槽内，阻止冒泡以保留当前勾选状态。
+    event.stopPropagation();
+    const agreements = this.controls?.agreements;
+    if (!agreements || this.view === "forgot-password") {
+      event.preventDefault();
+      return;
+    }
+    const terms = event.currentTarget === agreements.terms;
+    const enabled = terms ? this._state.showTerms : this._state.showPrivacy;
+    const link = terms ? agreements.terms : agreements.privacy;
+    const url = terms ? this._state.termsUrl : this._state.privacyUrl;
+    // 同一帧配置了地址并点击时，也应使用最新地址。
+    if (enabled && this.updateAgreementLink(link, url)) return;
+    event.preventDefault();
+    if (enabled) {
+      const detail: LoginAgreementClickDetail = { type: terms ? "terms" : "privacy" };
+      this.emit("agreement-click", { detail });
+    }
+  };
+
+  private updateSubmitText({ submit, sendCode }: LoginControls) {
+    const text = messages[this._state.locale];
+    const action =
+      this.view === "register"
+        ? text.registerSubmit
+        : this.view === "forgot-password"
+          ? text.resetSubmit
+          : text.submit;
+    setText(submit, action);
+    const loadingText = this._state.loadingText || action;
+    if (submit.getAttribute("loading-text") !== loadingText)
+      submit.setAttribute("loading-text", loadingText);
+    setText(sendCode, text.sendCode);
+  }
+
+  private updateDisabledControls(controls: LoginControls) {
+    const { reveal, submit, sendCode } = controls;
+    const locked = this.disabled || this.loading;
+    if (reveal.disabled !== locked) reveal.disabled = locked;
+    if (submit.disabled !== locked) submit.disabled = locked;
+    const codeDisabled = locked || this.mode === "email";
+    if (sendCode.disabled !== codeDisabled) sendCode.disabled = codeDisabled;
+    for (const button of [controls.emailMethod, controls.phoneMethod])
+      button.disabled = this.disabled;
+    for (const link of [controls.forgot, controls.register, controls.back]) {
+      if (this.disabled) {
+        link.setAttribute("aria-disabled", "true");
+        link.tabIndex = -1;
+      } else {
+        link.removeAttribute("aria-disabled");
+        link.removeAttribute("tabindex");
+      }
+    }
+  }
+
+  private updateLoading(controls: LoginControls) {
+    const loading = this.loading;
+    controls.nativeForm.setAttribute("aria-busy", String(loading));
+    for (const { input } of Object.values(controls.fields)) {
+      if (input.readOnly !== loading) input.readOnly = loading;
+    }
+    controls.agreements.checkbox.toggleAttribute("disabled", loading);
+    this.updateSubmitText(controls);
+    controls.submit.toggleAttribute("loading", loading);
+    this.updateDisabledControls(controls);
+  }
+
+  private updatePasswordVisibility({ reveal, fields }: LoginControls) {
+    const visible = this._state.reveal;
+    reveal.setAttribute("aria-pressed", String(visible));
+    fields.password.input.setAttribute("type", visible ? "text" : "password");
+  }
+
+  private updateImageVisibility = ({ currentTarget }: Event) => {
+    if (!this.controls) return;
+    const { logo, image, visual } = this.controls;
+    const target = currentTarget === logo ? logo : image;
+    if (currentTarget !== target) return;
+    const container = target === logo ? logo : visual;
+    container.hidden = !target.hasAttribute("src") || target.naturalWidth === 0;
+  };
+
+  private clearPasswordMismatch = (event: Event) => {
     const controls = this.controls;
     if (!controls) return;
-    const lang = this.getAttribute("locale")?.toLowerCase().startsWith("en") ? "en" : "zh";
-    const text = messages[lang];
-    const pending = Boolean(this.attempt);
-    const locked = this.disabled || pending;
-    const setText = (node: HTMLElement, value: string) => {
-      if (node.textContent !== value) node.textContent = value;
-    };
-    controls.form.lang = lang === "en" ? "en" : "zh-CN";
-    setText(controls.heading, this.getAttribute("heading")?.trim() || text.heading);
-    setText(controls.usernameLabel, text.username);
-    setText(controls.passwordLabel, text.password);
-    setText(controls.reveal, text.reveal);
-    setText(controls.submit, pending ? text.pending : text.submit);
-    controls.form.setAttribute("aria-busy", String(pending));
-    controls.username.disabled = this.disabled;
-    controls.password.disabled = this.disabled;
-    controls.username.readOnly = pending;
-    controls.password.readOnly = pending;
-    controls.reveal.disabled = locked;
-    controls.submit.disabled = this.disabled || !this.handler;
-    if (pending) controls.submit.setAttribute("aria-disabled", "true");
-    else controls.submit.removeAttribute("aria-disabled");
-    controls.reveal.setAttribute("aria-pressed", String(this._state.reveal));
-    const type = this._state.reveal ? "text" : "password";
-    if (controls.password.type !== type) controls.password.type = type;
-    setText(
-      controls.error,
-      this._state.failed ? this.getAttribute("error-text")?.trim() || text.error : "",
-    );
+    const { password, confirmation } = controls.fields;
+    if (
+      (event.target === password.input || event.target === confirmation.input) &&
+      confirmation.input.validity.customError
+    )
+      confirmation.input.setValidity();
+  };
+
+  private onControlClick = (event: Event) => {
+    const controls = this.controls;
+    const middleClick = event.type === "auxclick";
+    if (!controls || (middleClick && (!("button" in event) || event.button !== 1))) return;
+
+    const { reveal, sendCode, emailMethod, phoneMethod, forgot, register, back } = controls;
+    // 通过事件路径识别内部控件，兼容图标和嵌套 Shadow DOM，也避免误处理插槽内容。
+    const control = event
+      .composedPath()
+      .find(
+        (target) =>
+          target === reveal ||
+          target === sendCode ||
+          target === emailMethod ||
+          target === phoneMethod ||
+          target === forgot ||
+          target === register ||
+          target === back,
+      );
+    if (!control) return;
+
+    const isViewLink = control === forgot || control === register || control === back;
+    if (isViewLink) {
+      // 链接只切换组件内的表单，禁用时也要拦截默认跳转。
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    if (this.disabled || (middleClick && !isViewLink)) return;
+
+    if (isViewLink) {
+      const view =
+        control === forgot ? "forgot-password" : control === register ? "register" : "login";
+      if (view === "login" && this.returnToLoginFromHistory()) return;
+      this.focusHeading = this.view !== view;
+      this.view = view;
+    } else if (control === reveal) {
+      this.togglePassword(controls);
+    } else if (control === sendCode) {
+      this.sendVerificationCode(controls);
+    } else {
+      this.loginMethod = control === emailMethod ? "email" : "phone";
+    }
+  };
+
+  private togglePassword(controls: LoginControls) {
+    if (this.loading) return;
+    this._state.reveal = !this._state.reveal;
+    this.updatePasswordVisibility(controls);
   }
 
-  private clearError = () => {
-    if (!this._state.failed) return;
-    this._state.failed = false;
-    this.sync();
-  };
+  private sendVerificationCode(controls: LoginControls) {
+    const { mode } = this;
+    if (mode === "email" || this.loading) return;
+    const recipient = controls.fields[mode === "phone" ? "phone" : "username"].input;
+    if (recipient.disabled || !recipient.reportValidity()) return;
+    const address = String(recipient.value).trim();
+    const detail: LoginSendCodeDetail = {
+      params: mode === "phone" ? { phone: address } : { email: address, purpose: mode },
+    };
+    this.emit("send-code", { detail });
+  }
 
-  private togglePassword = () => {
-    if (this.disabled || this.attempt) return;
-    this._state.reveal = !this._state.reveal;
-    this.sync();
-  };
+  private getSubmitPayload(mode: LoginMode, data: Record<string, string>): LoginSubmitDetail {
+    const { username, password, phone, code } = data;
+    switch (mode) {
+      case "phone":
+        return { action: "phone-login", params: { phone, code } };
+      case "forgot-password":
+        return { action: "reset-password", params: { email: username, code, password } };
+      case "register":
+        return { action: "register", params: { email: username, code, password } };
+      default:
+        return { action: "login", params: { username, password } };
+    }
+  }
 
-  private onSubmit = async (event: SubmitEvent) => {
+  private onSubmit = (event: SubmitEvent) => {
     event.preventDefault();
-    const { controls, handler } = this;
-    if (!controls || !handler || !this.isConnected || this.disabled || this.attempt) return;
-    if (!controls.form.reportValidity()) return;
+    event.stopImmediatePropagation();
+    const { controls, mode } = this;
+    if (!controls || !this.isConnected || this.disabled || this.loading) return;
+    // 程序在同一帧切换表单并提交时，需要校验实际生效的字段和协议。
+    const modeChanged = controls.nativeForm.dataset.mode !== mode;
+    if (modeChanged) this.updateView(controls);
+    if (
+      modeChanged ||
+      this._changedProperties.has("show-terms") ||
+      this._changedProperties.has("show-privacy")
+    )
+      this.updateAgreements(controls.agreements);
+    if (!controls.nativeForm.reportValidity()) return;
+    if (!controls.agreements.row.hidden && !controls.agreements.checkbox.checked) {
+      this.onAgreementInvalid();
+      return;
+    }
 
-    const attempt = new AbortController();
-    this.attempt = attempt;
-    this._state.failed = false;
-    this.sync();
-    let succeeded = false;
-    try {
-      await handler(
-        { username: controls.username.value, password: controls.password.value },
-        attempt.signal,
-      );
-      succeeded = true;
-    } catch {
-      // Authentication errors may contain sensitive data. Display only application-configured text.
+    const data = controls.form.getData();
+    if (this.view !== "login" && data.password !== data.confirmation) {
+      const { input } = controls.fields.confirmation;
+      input.setValidity({ customError: true }, messages[this._state.locale].passwordMismatch);
+      input.reportValidity();
+      return;
     }
-    if (this.attempt !== attempt) return;
-    this.attempt = undefined;
-    if (succeeded) {
-      controls.password.value = "";
-      this._state.reveal = false;
-    } else {
-      this._state.failed = true;
-    }
-    this.sync();
-    if (succeeded) this.emit("login-success");
+    this.emit("submit", { detail: this.getSubmitPayload(mode, data) });
   };
 }
 

@@ -23,7 +23,7 @@
 
 ### 翻译待同步记录
 
-- 中文：docs/components/login.md；英文：docs/en/components/login.md；类别：新增；待同步：英文站暂用中文正文，待翻译登录演示、回调约定、状态、API 与接入限制。
+- 中文：docs/components/login.md；英文：docs/en/components/login.md；类别：新增；待同步：英文站暂用中文正文，待翻译注册方式、邮箱与手机登录、找回密码与注册的邮箱验证码及确认密码、表单切换与图片布局演示说明、可选标题说明、协议显示与点击事件、品牌与语言插槽、自动填充说明、提交与发码事件、加载和禁用状态、自定义错误提示演示、API 与接入限制。
 - 中文：docs/components/dropdown.md；英文：docs/en/components/dropdown.md；类别：新增；待同步：当前英文站保留中文正文，待翻译 createDropdown 函数、reference／items 配置、回调、显式样式导入、销毁及演示。
 - 中文：docs/components/radio.md；英文：docs/en/components/radio.md；类别：过期；待同步：空值选择和清空方式、同值选项互斥、独立同名项按表单互斥、组 value 控制选中、无匹配时的业务值及原生提交、分别引入组和选项。
 - 中文：docs/components/checkbox.md；英文：docs/en/components/checkbox.md；类别：过期；待同步：仅选中空值项的编码、截断字符和旧百分号转义的处理、组 value 控制选中、无匹配时的业务值及原生提交、分别引入组和选项。

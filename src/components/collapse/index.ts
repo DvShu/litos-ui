@@ -123,8 +123,8 @@ export default class Collapase extends BaseComponent<CollapseState> {
     const arrowRight = arrowPlacement === "right";
     // Reversing the arrow order must not reverse the alignment of the title row.
     const align = arrowRight !== (headerJustify === "flex-end") ? "flex-end" : "flex-start";
-    this.style.setProperty("--_l-collapse-gap-attribute", gap ?? "");
-    this.style.setProperty("--_l-collapse-radius-attribute", this._state.borderRadius ?? "");
+    this.style.setProperty("--l-collapse-gap-attribute", gap ?? "");
+    this.style.setProperty("--l-collapse-radius-attribute", this._state.borderRadius ?? "");
     this.style.setProperty("--l-collapse-header-direction", arrowRight ? "row-reverse" : "row");
     this.style.setProperty(
       "--l-collapse-header-justify",

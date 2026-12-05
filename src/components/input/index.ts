@@ -4,6 +4,8 @@ import FormInner from "../form/form_inner";
 import type Button from "../button";
 import inputSheet from "./style";
 
+const inputHintAttributes = ["autocorrect", "autocapitalize", "spellcheck", "enterkeyhint"];
+
 interface InputState {
   /** 原生 input 的类型，默认为 "text" */
   type: string;
@@ -40,7 +42,13 @@ export default class Input extends FormInner<InputState> {
   private formInnerBlock = false;
   private userBadInput = false;
   protected override get formStateRestorationEnabled(): boolean {
-    return (this.getAttribute("type") || "text").toLowerCase() !== "password";
+    return (
+      this.getAttribute("type")?.toLowerCase() !== "password" &&
+      !(this.getAttribute("autocomplete") ?? "")
+        .toLowerCase()
+        .split(/\s+/)
+        .some((token) => token === "current-password" || token === "new-password")
+    );
   }
   protected override get acceptsAutocompleteText(): boolean {
     return true;
@@ -52,7 +60,16 @@ export default class Input extends FormInner<InputState> {
   private syncInputAttributes(): void {
     if (!this.$inner) return;
     this.$inner.type = this.getAttribute("type") || "text";
-    for (const attr of ["pattern", "min", "max", "step", "minlength", "maxlength", "inputmode"]) {
+    for (const attr of [
+      "pattern",
+      "min",
+      "max",
+      "step",
+      "minlength",
+      "maxlength",
+      "inputmode",
+      ...inputHintAttributes,
+    ]) {
       const value = this.getAttribute(attr);
       if (value === null) this.$inner.removeAttribute(attr);
       else this.$inner.setAttribute(attr, value);
@@ -153,6 +170,7 @@ export default class Input extends FormInner<InputState> {
         "width",
         "block",
         "autocomplete",
+        ...inputHintAttributes,
       ]),
     ];
   }
@@ -464,13 +482,10 @@ export default class Input extends FormInner<InputState> {
   };
 
   disabledChange() {
-    if (this.isDisabled()) {
-      this.classList.add("is-disabled");
-    } else {
-      this.classList.remove("is-disabled");
-    }
+    const disabled = this.isDisabled();
+    this.classList.toggle("is-disabled", disabled);
     if (this.$inner) {
-      this.$inner.disabled = this.isDisabled();
+      if (this.$inner.disabled !== disabled) this.$inner.disabled = disabled;
       this.#renderClearable();
     }
   }
@@ -555,12 +570,6 @@ export default class Input extends FormInner<InputState> {
     e.stopPropagation();
     if (this.readOnly || this.isDisabled()) return;
     const $target = e.target as HTMLInputElement;
-    this.dispatchEvent(
-      new CustomEvent("change", {
-        bubbles: true,
-        composed: true,
-        detail: { value: $target.value, name: this.getName() },
-      }),
-    );
+    this.emit("change", { detail: { value: $target.value, name: this.getName() } });
   };
 }

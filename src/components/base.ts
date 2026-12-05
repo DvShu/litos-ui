@@ -8,7 +8,7 @@ export default class BaseComponent<T = Record<string, any>> extends HTMLElement 
   public rendered: boolean;
   // state
   protected _state: T;
-  // 是否正在批量更新
+  // 是否有一帧更新等待执行
   protected _pendingUpdate: boolean;
   protected _pendingTask?: number; // 延迟任务id
   protected _changedProperties: Set<string>; // 已改变的属性集合
@@ -49,7 +49,7 @@ export default class BaseComponent<T = Record<string, any>> extends HTMLElement 
   protected attributeChanged(_name: string, _oldValue: string, _newValue: string) {}
 
   cancelPending() {
-    if (this._pendingTask) {
+    if (this._pendingTask !== undefined) {
       cancelAnimationFrame(this._pendingTask);
       this._pendingTask = undefined;
       this._pendingUpdate = false;
@@ -61,12 +61,14 @@ export default class BaseComponent<T = Record<string, any>> extends HTMLElement 
     this.cancelPending();
     this._pendingUpdate = true;
     this._pendingTask = requestAnimationFrame(() => {
+      // 本帧已开始执行，updateDOM 期间新增的变更可以安排到下一帧。
+      this._pendingTask = undefined;
+      this._pendingUpdate = false;
       // 提取本帧变动的属性，并清空以便下一帧收集
       const changedProps = new Set(this._changedProperties);
       this._changedProperties.clear();
 
       this.updateDOM(changedProps);
-      this._pendingUpdate = false;
     });
   }
 

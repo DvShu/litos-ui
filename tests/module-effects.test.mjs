@@ -205,11 +205,11 @@ function assertRegisteredInitialization(harness, root, base) {
   assert.deepEqual(harness.counts, {
     sheets: sharedSheets.length,
     replaceSync: sharedSheets.length,
-    defines: 78,
+    defines: 82,
     styles: 0,
   });
   assert.deepEqual([...harness.styles.keys()].sort(), globalStyleIds);
-  assert.equal(harness.registry.size, 78);
+  assert.equal(harness.registry.size, 82);
   assert(
     !harness.registry.has("l-base-component"),
     "The implementation base is not an element entry",
@@ -221,6 +221,10 @@ function assertRegisteredInitialization(harness, root, base) {
   assert.equal(base.default, root.BaseComponent);
   assert.equal(harness.registry.get("l-button"), root.Button);
   assert.equal(harness.registry.get("l-image-preview"), root.ImagePreview);
+  assert.equal(harness.registry.get("l-login"), root.Login);
+  assert.equal(harness.registry.get("l-eye-off-outline-icon"), root.EyeOffOutlineIcon);
+  assert.equal(harness.registry.get("l-mail-outline-icon"), root.MailOutlineIcon);
+  assert.equal(harness.registry.get("l-mobile-outline-icon"), root.MobileOutlineIcon);
 }
 
 test("pure aggregate initializes detached shared sheets without registration, DOM or listeners", async () => {
@@ -326,6 +330,18 @@ test("wrapper dependencies are registered before synchronous parent upgrades", a
     "l-radio-group": ["l-radio"],
     "l-checkbox-group": ["l-checkbox"],
     "l-form": ["l-form-item"],
+    "l-login": [
+      "l-form",
+      "l-form-item",
+      "l-input",
+      "l-button",
+      "l-checkbox",
+      "l-eye-outline-icon",
+      "l-eye-off-outline-icon",
+      "l-mail-outline-icon",
+      "l-mobile-outline-icon",
+      "l-loading-icon",
+    ],
     "l-tabbar": ["l-tabbar-item"],
   };
   const harness = createHarness((name, registry) => {

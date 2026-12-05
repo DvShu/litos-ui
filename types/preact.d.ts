@@ -1,4 +1,5 @@
 import type { HTMLAttributes } from "preact";
+import type { LoginEventMap, LoginMethod, LoginView } from "litos-ui/login";
 
 interface ButtonProps extends HTMLAttributes<HTMLDivElement> {
   type?: "primary" | "default" | "link";
@@ -68,11 +69,30 @@ interface MenuProps extends HTMLAttributes<HTMLElement> {
 }
 
 interface LoginProps extends HTMLAttributes<HTMLElement> {
+  view?: LoginView;
+  "sync-history"?: boolean;
+  "login-method"?: LoginMethod;
+  "show-method-switch"?: "true" | "false";
+  "show-image"?: "true" | "false";
+  reverse?: boolean;
   heading?: string;
+  description?: string;
   locale?: string;
   disabled?: boolean;
+  loading?: boolean;
+  "loading-text"?: string;
   "error-text"?: string;
-  "onlogin-success"?: (event: CustomEvent<null>) => void;
+  "logo-src"?: string;
+  "logo-alt"?: string;
+  "image-src"?: string;
+  "image-alt"?: string;
+  "show-terms"?: boolean;
+  "show-privacy"?: boolean;
+  "terms-url"?: string;
+  "privacy-url"?: string;
+  "onagreement-click"?: (event: LoginEventMap["agreement-click"]) => void;
+  onsubmit?: (event: LoginEventMap["submit"]) => void;
+  "onsend-code"?: (event: LoginEventMap["send-code"]) => void;
 }
 
 interface IconProps extends HTMLAttributes<HTMLElement> {}
@@ -154,6 +174,10 @@ declare global {
         "l-arrow-right-icon": IconProps;
         "l-select-icon": IconProps;
         "l-close-icon": IconProps;
+        "l-eye-outline-icon": IconProps;
+        "l-eye-off-outline-icon": IconProps;
+        "l-mail-outline-icon": IconProps;
+        "l-mobile-outline-icon": IconProps;
         "l-checkbox": CheckBoxProps;
         "l-checkbox-group": CheckboxGroupProps;
         "l-radio-group": CheckboxGroupProps;

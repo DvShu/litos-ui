@@ -30,6 +30,8 @@ The library includes the following icons:
   <l-icon-list></l-icon-list>
 </ClientOnly>
 
+Use `<l-mail-outline-icon>` and `<l-mobile-outline-icon>` for email and mobile phone icons. To register them on demand, import `litos-ui/icon/mail-outline` and `litos-ui/icon/mobile-outline`, respectively.
+
 ### Iconfont Icons
 
 Load the iconfont file separately, then set the `name` attribute to the corresponding `id` in that file.

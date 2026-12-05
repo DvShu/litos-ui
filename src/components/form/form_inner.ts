@@ -505,9 +505,13 @@ export default class FormInner<T = Record<string, any>> extends BaseComponent<T>
   protected get acceptsAutocompleteText(): boolean {
     return false;
   }
+  private get effectiveAutocomplete(): string | undefined {
+    return this.getAttribute("autocomplete") ?? this.formContext?.getSnapshot().autocomplete;
+  }
   /** Safari 16.4 基线使用版本化字符串；显式 null 禁止保存该字段的恢复 state。 */
   protected serializeFormState(): string | null {
-    if (!this.formStateRestorationEnabled) return null;
+    if (!this.formStateRestorationEnabled || this.effectiveAutocomplete?.toLowerCase() === "off")
+      return null;
     return JSON.stringify({ version: 1, value: this.getValue() ?? "" });
   }
   protected syncNativeValue(): void {
@@ -525,7 +529,7 @@ export default class FormInner<T = Record<string, any>> extends BaseComponent<T>
     this.syncNativeValidity();
   }
   protected syncAutocomplete(): void {
-    const value = this.getAttribute("autocomplete") ?? this.formContext?.getSnapshot().autocomplete;
+    const value = this.effectiveAutocomplete;
     for (const control of this.root?.querySelectorAll("input,textarea,select") ?? []) {
       if (value === undefined) control.removeAttribute("autocomplete");
       else if (control.getAttribute("autocomplete") !== value)
@@ -544,7 +548,8 @@ export default class FormInner<T = Record<string, any>> extends BaseComponent<T>
     state: string | File | FormData | null,
     mode: "restore" | "autocomplete",
   ): void {
-    if (typeof state !== "string") return;
+    // 自定义控件的浏览器回调也要遵守与原生输入框相同的 autocomplete 设置。
+    if (typeof state !== "string" || this.effectiveAutocomplete?.toLowerCase() === "off") return;
     if (mode !== "autocomplete" && !this.formStateRestorationEnabled) return;
     let value: unknown;
     try {
