@@ -1,0 +1,152 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  github-release:
+    if: github.event.created
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout Tagged Commit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version_pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          notes="release-notes/${GITHUB_REF_NAME}.md"
+
+          if [[ ! "$GITHUB_REF_NAME" =~ $version_pattern || "$GITHUB_REF_NAME" != "v$(jq -er '.version' package.json)" ]]; then
+            echo "Tag $GITHUB_REF_NAME must be a stable version and match package.json." >&2
+            exit 1
+          fi
+
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/master; then
+            echo "Tag $GITHUB_REF_NAME must point to a commit on origin/master." >&2
+            exit 1
+          fi
+
+          if [[ ! -s "$notes" ]]; then
+            echo "Release notes are missing or empty: $notes" >&2
+            exit 1
+          fi
+
+          if release_status=$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease \
+            --jq 'if .isDraft then "draft" elif .isPrerelease then "prerelease" else "published" end'); then
+            case "$release_status" in
+              draft)
+                gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease=false --notes-file "$notes"
+                ;;
+              published)
+                echo "Release $GITHUB_REF_NAME already exists."
+                ;;
+              *)
+                echo "Existing release $GITHUB_REF_NAME must be a stable release." >&2
+                exit 1
+                ;;
+            esac
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$notes"
+          fi
+
+  deploy-doc:
+    needs: github-release
+    permissions:
+      contents: write
+    uses: ./.github/workflows/deploy-doc.yml
+
+  pack-npm:
+    needs: github-release
+    runs-on: ubuntu-latest
+    outputs:
+      artifact-id: ${{ steps.upload-package.outputs.artifact-id }}
+    steps:
+      - name: Checkout Tagged Commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build and Pack npm Package
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/litos-ui-${GITHUB_REF_NAME#v}.tgz" "$RUNNER_TEMP/litos-ui.tgz"
+
+      - name: Upload npm Tarball
+        id: upload-package
+        uses: actions/upload-artifact@v7
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/litos-ui.tgz
+          if-no-files-found: error
+          overwrite: true
+
+  publish-npm:
+    needs: pack-npm
+    runs-on: ubuntu-latest
+    environment: npm-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download npm Tarball
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.pack-npm.outputs.artifact-id }}
+          path: ${{ runner.temp }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org/
+          package-manager-cache: false
+
+      - name: Publish to npm
+        run: |
+          tarball="$RUNNER_TEMP/litos-ui.tgz"
+          registry="https://registry.npmjs.org/"
+          if npm publish "$tarball" --registry "$registry" --ignore-scripts; then
+            exit 0
+          fi
+
+          # A previous attempt may have published this tarball before reporting an error.
+          published_integrity=$(npm view "litos-ui@${GITHUB_REF_NAME#v}" dist.integrity --registry "$registry" --prefer-online)
+          tarball_integrity="sha512-$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)"
+          if [[ "$published_integrity" == "$tarball_integrity" ]]; then
+            echo "This tarball is already published to npm."
+          else
+            echo "npm publish failed for $GITHUB_REF_NAME." >&2
+            exit 1
+          fi
