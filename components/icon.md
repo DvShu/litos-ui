@@ -31,6 +31,8 @@ regist([BaseIcon, CaretBottomIcon, FontIcon]);
 
 <l-icon-list></l-icon-list>
 
+邮箱和手机号图标可使用 `<l-mail-outline-icon>` 和 `<l-mobile-outline-icon>`。按需注册时分别引入 `litos-ui/icon/mail-outline` 和 `litos-ui/icon/mobile-outline`。
+
 ### `iconfont` 图标
 
 使用时需要单独引入 `iconfont` 图标文件。`name` 属性填入引入的 `iconfont` 文件里面对应的 `id`.

@@ -69,3 +69,4 @@ Chinese documentation is the source of truth. English translations may lag behin
 ## Business Components
 
 - [DescriptionPanel](https://dvshu.github.io/litos-ui/en/components/description_panel.md)
+- [Login](https://dvshu.github.io/litos-ui/en/components/login.md)
