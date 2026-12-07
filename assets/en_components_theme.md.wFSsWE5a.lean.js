@@ -62,4 +62,4 @@ import{_ as p,C as r,o as h,c as o,a2 as e,E as n,w as t,j as a,a as l}from"./ch
     animation: none;
   }
 `)])],-1)])]),_:1}),s[5]||(s[5]=a("h3",{id:"changing-the-theme-color",tabindex:"-1"},[l("Changing the Theme Color "),a("a",{class:"header-anchor",href:"#changing-the-theme-color","aria-label":'Permalink to "Changing the Theme Color"'},"​")],-1)),s[6]||(s[6]=a("p",null,[l("In addition to switching modes, you can change the primary theme color with "),a("code",null,"ThemeColor"),l(".")],-1)),n(i,null,{default:t(()=>[...s[2]||(s[2]=[a("l-code-preview",null,[a("textarea",{lang:"html"},`  <l-theme-color></l-theme-color>
-`)],-1)])]),_:1}),s[7]||(s[7]=e("",12))])}const F=p(d,[["render",c]]);export{y as __pageData,F as default};
+`)],-1)])]),_:1}),s[7]||(s[7]=e("",12))])}const v=p(d,[["render",c]]);export{y as __pageData,v as default};
