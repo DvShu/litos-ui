@@ -266,7 +266,6 @@ document.documentElement.removeAttribute("data-theme");
 :root,
 :root[data-theme="deep-sea-blue"] {
   --l-primary-color: #1d3d79;
-  --l-login-method-fallback-color: #ffffff;
   --l-primary-color-light1: #4a6494;
   --l-primary-color-light2: #778baf;
   --l-primary-color-light3: #a5b1c9;
