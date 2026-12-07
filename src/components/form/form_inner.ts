@@ -216,6 +216,7 @@ export default class FormInner<T = Record<string, any>> extends BaseComponent<T>
       "aria-labelledby",
       "aria-describedby",
       "aria-invalid",
+      "aria-required",
     ];
   }
   protected attributeChanged(name: string, oldValue: string, newValue: string): void {
@@ -317,7 +318,7 @@ export default class FormInner<T = Record<string, any>> extends BaseComponent<T>
   public applyBusinessValidity(message?: string): void {
     if (this.businessMessage === message) return;
     this.businessMessage = message;
-    this.syncNativeValidity();
+    this.syncNativeValidity(undefined, this.nativeConstraints);
   }
   protected refreshConfiguration(): void {
     const nameAttribute = this.getAttribute("name");
@@ -456,7 +457,10 @@ export default class FormInner<T = Record<string, any>> extends BaseComponent<T>
         this.fallbackAccessibleName ||
         this.itemPresentation?.label);
     presentation.attribute("aria-label", name || undefined);
-    presentation.attribute("aria-required", String(this.contextRequired));
+    presentation.attribute(
+      "aria-required",
+      this.contextRequired ? "true" : (this.getAttribute("aria-required") ?? "false"),
+    );
 
     const describedBy = referenceElements(this, "aria-describedby");
     const error = this.itemPresentation?.error ?? this.displayedValidityMessage;

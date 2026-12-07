@@ -25,6 +25,43 @@ const check = (name, pass) => {
 };
 const settle = () =>
   new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+let codeClockTime = Date.now() - 3_600_000;
+async function withCodeClock(verify) {
+  const { now } = Date;
+  const { setTimeout, clearTimeout } = window;
+  const pending = new Map();
+  let nextTimer = 0;
+  Date.now = () => codeClockTime;
+  window.setTimeout = (callback, delay = 0, ...args) => {
+    if (delay <= 0) return setTimeout.call(window, callback, delay, ...args);
+    const id = --nextTimer;
+    pending.set(id, { callback: () => callback(...args), due: codeClockTime + delay });
+    return id;
+  };
+  window.clearTimeout = (id) => {
+    if (id < 0) pending.delete(id);
+    else clearTimeout.call(window, id);
+  };
+  const advance = (milliseconds = 60_000) => {
+    codeClockTime += milliseconds;
+    for (const [id, timer] of pending) {
+      if (timer.due > codeClockTime) continue;
+      pending.delete(id);
+      timer.callback();
+    }
+  };
+  try {
+    await verify(advance);
+  } finally {
+    try {
+      advance();
+    } finally {
+      Date.now = now;
+      window.setTimeout = setTimeout;
+      window.clearTimeout = clearTimeout;
+    }
+  }
+}
 const credentials = { username: "fixture-user@example.test", password: "fixture-password!" };
 const retryCredentials = { username: "retry-user@example.test", password: "retry-password!" };
 const errorText = "<b data-login-error-probe>Sign-in failed. Try again.</b>";
@@ -354,8 +391,8 @@ async function verifyMissingPassword() {
   await settle();
   check(
     "a missing password reports a field-specific message without submitting",
-    passwordField().validity.valueMissing &&
-      passwordField().validationMessage === "请输入密码" &&
+    passwordField().validity.customError &&
+      passwordField().validationMessage === "请输入 8～30 个字符的密码" &&
       submitEvents.length === 0,
   );
 }
@@ -1137,7 +1174,7 @@ async function verifyAgreementUrls() {
   }
 }
 
-async function verifyLoginModes() {
+async function verifyLoginModes(advance) {
   const shadow = root();
   const phoneField = shadow.querySelector("#login-phone");
   const phone = phoneField.shadowRoot.querySelector("input");
@@ -1168,7 +1205,7 @@ async function verifyLoginModes() {
   const phoneNumber = "+12025550142";
   check(
     "email and password are the default login fields and the method switch is visible",
-    username().type === "email" && !switcher.hidden && visibleFields() === "username,password",
+    username().inputMode === "email" && !switcher.hidden && visibleFields() === "username,password",
   );
   const slotButton = document.createElement("button");
   slotButton.slot = "footer";
@@ -1211,7 +1248,7 @@ async function verifyLoginModes() {
   check(
     "sending a code requires a valid phone number and shows its field-specific message",
     codeEvents.length === startCodes &&
-      phoneField.validity.patternMismatch &&
+      phoneField.validity.customError &&
       phoneField.validationMessage === "请输入正确的手机号" &&
       fieldError(phoneField) === "请输入正确的手机号",
   );
@@ -1246,6 +1283,7 @@ async function verifyLoginModes() {
       matchesDetail(phoneEvent, { params: { phone: phoneNumber } }) &&
       !login.loading,
   );
+  advance();
   login.loading = true;
   send.click();
   await settle();
@@ -1267,7 +1305,7 @@ async function verifyLoginModes() {
     requestSubmit();
     check(
       `phone login rejects a code that is not six digits: ${invalidCode}`,
-      codeField.validity.patternMismatch &&
+      codeField.validity.customError &&
         codeField.validationMessage === "请输入正确的验证码" &&
         submitEvents.length === start,
     );
@@ -1368,10 +1406,10 @@ async function verifyLoginModes() {
   check(
     "requesting an email code requires a valid address and shows the email validation message",
     codeEvents.length === startCodes + 1 &&
-      usernameField().validity.typeMismatch &&
+      usernameField().validity.customError &&
       usernameField().validationMessage === "请输入正确的邮箱地址",
   );
-  enter(username(), credentials.username);
+  enter(username(), ` ${credentials.username} `);
   send.click();
   await settle();
   check(
@@ -1435,6 +1473,7 @@ async function verifyLoginModes() {
       confirmation.placeholder === "请再次输入密码" &&
       submit().textContent === "注册",
   );
+  advance();
   send.click();
   await settle();
   check(
@@ -1464,7 +1503,7 @@ async function verifyLoginModes() {
   );
 }
 
-async function verifyDialCodes() {
+async function verifyDialCodes(advance) {
   login.view = "login";
   login.loginMethod = "phone";
   login.reset();
@@ -1535,6 +1574,7 @@ async function verifyDialCodes() {
           params: { phone: nationalNumber, dialCode: prefix, code: "001234" },
         }),
     );
+    advance();
   }
   const codes = codeEvents.length;
   const submissions = submitEvents.length;
@@ -1666,6 +1706,213 @@ async function verifyDialCodes() {
   login.removeAttribute("locale");
 }
 
+async function verifySendCodeCountdown(advance) {
+  const demo = document.createElement("l-login");
+  demo.loginMethod = "phone";
+  scope.append(demo);
+  const shadow = () => demo.shadowRoot;
+  const button = () => shadow().querySelector(".send-code");
+  const count = codeEvents.length;
+  const submitted = [];
+  demo.addEventListener("submit", ({ detail }) => submitted.push(detail));
+  try {
+    button().click();
+    check(
+      "invalid contact details leave the send button available without a countdown",
+      codeEvents.length === count && button().textContent === "获取验证码" && !button().disabled,
+    );
+
+    shadow().querySelector("#login-phone").value = "13800138000";
+    button().click();
+    button().dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    check(
+      "a valid send starts at 60 seconds and guards against duplicate click events",
+      codeEvents.length === count + 1 && button().disabled && button().textContent === "60s",
+    );
+    shadow().querySelector("#login-code").value = "123456";
+    shadow().querySelector("form").requestSubmit();
+    check(
+      "a received code can be submitted during the countdown",
+      submitted.at(-1)?.action === "phone-login",
+    );
+
+    advance(1000);
+    check("the timer updates the visible seconds", button().textContent === "59s");
+    demo.setAttribute("locale", "en");
+    demo.view = "register";
+    demo.reset();
+    await settle();
+    check(
+      "language changes, switching forms, and reset preserve the remaining time",
+      button().disabled &&
+        button().textContent === "59s" &&
+        button().getAttribute("aria-label") === "Get another code in 59s",
+    );
+
+    demo.remove();
+    advance(29_000);
+    scope.append(demo);
+    check(
+      "remounting restores time from the same deadline",
+      button().disabled && button().textContent === "30s",
+    );
+    advance(29_999);
+    check(
+      "the button stays disabled until the full minute passes",
+      button().disabled && button().textContent === "1s",
+    );
+    demo.loading = true;
+    await settle();
+    advance(1);
+    check(
+      "the countdown clears at the deadline while application loading still disables sending",
+      button().disabled && button().textContent === "Get code",
+    );
+    demo.loading = false;
+    await settle();
+    check("the expired send button is enabled when loading ends", !button().disabled);
+
+    shadow().querySelector("#login-username").value = credentials.username;
+    button().click();
+    check(
+      "sending an email code also starts the full countdown",
+      codeEvents.length === count + 2 &&
+        matchesDetail(codeEvents.at(-1), {
+          params: { email: credentials.username, purpose: "register" },
+        }) &&
+        button().disabled &&
+        button().textContent === "60s",
+    );
+  } finally {
+    demo.remove();
+  }
+}
+
+async function verifyPasswordLength() {
+  const demo = document.createElement("l-login");
+  scope.append(demo);
+  const shadow = demo.shadowRoot;
+  const form = shadow.querySelector("form");
+  const validation = shadow.querySelector("l-form");
+  const email = shadow.querySelector("#login-username");
+  const password = shadow.querySelector("#login-password");
+  const confirmation = shadow.querySelector("#login-confirmation");
+  const code = shadow.querySelector("#login-code");
+  const submissions = [];
+  demo.addEventListener("submit", ({ detail }) => submissions.push(detail));
+  const native = password.shadowRoot.querySelector("input");
+  const confirmationInput = confirmation.shadowRoot.querySelector("input");
+  const confirmationItem = confirmation.closest("l-form-item");
+  const enterConfirmation = (value) => {
+    confirmationInput.value = value;
+    confirmationInput.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  };
+  try {
+    const rules = validation.validator.rules;
+    const passwordRule = rules.password;
+    check(
+      "all credential fields are registered in the Form rule table",
+      ["username", "phone", "code", "password"].every(
+        (name) => rules[name][0].rule instanceof RegExp,
+      ) &&
+        rules.confirmation.length === 1 &&
+        rules.confirmation[0].sameKey === "password" &&
+        !shadow.querySelector("l-input[pattern], l-input[required], l-input[invalid-message]"),
+    );
+    check(
+      "password is announced as required and confirmation has only an equality rule",
+      native.getAttribute("aria-required") === "true" &&
+        confirmationInput.getAttribute("aria-required") === "false" &&
+        confirmationInput.minLength === -1 &&
+        confirmationInput.maxLength === -1 &&
+        confirmationItem.getAttribute("verify") === "same:password",
+    );
+    shadow.querySelector(".reveal").click();
+    check(
+      "revealing the password preserves the Form rule",
+      native.type === "text" && validation.validator.rules.password === passwordRule,
+    );
+
+    for (const [view, action] of [
+      ["login", "login"],
+      ["register", "register"],
+      ["forgot-password", "reset-password"],
+    ]) {
+      demo.view = view;
+      await settle();
+      email.value = credentials.username;
+      code.value = "123456";
+      for (const [length, accepted] of [
+        [7, false],
+        [8, true],
+        [30, true],
+        [31, false],
+      ]) {
+        const value = "a".repeat(length);
+        password.value = value;
+        confirmation.value = value;
+        const previousCount = submissions.length;
+        form.requestSubmit();
+        check(
+          `${view} ${accepted ? "accepts" : "rejects"} a ${length}-character password`,
+          accepted
+            ? submissions.length === previousCount + 1 &&
+                submissions.at(-1)?.action === action &&
+                submissions.at(-1)?.params.password === value
+            : submissions.length === previousCount &&
+                password.validationMessage === "请输入 8～30 个字符的密码" &&
+                password.validity.customError,
+        );
+      }
+      if (view !== "login") {
+        password.value = "validpwd";
+        const previousCount = submissions.length;
+        for (const value of ["", "short", "a".repeat(31)]) {
+          enterConfirmation(value);
+          check(
+            `${view} confirmation accepts typing ${value.length} characters`,
+            confirmationInput.value === value &&
+              !confirmation.validity.tooShort &&
+              !confirmation.validity.tooLong,
+          );
+          form.requestSubmit();
+          check(
+            `${view} reports a mismatch for ${value.length} confirmation characters`,
+            submissions.length === previousCount &&
+              confirmation.validity.customError &&
+              confirmation.validationMessage === "两次输入的密码不一致。",
+          );
+        }
+        enterConfirmation(password.value);
+        form.requestSubmit();
+        check(
+          `${view} accepts the corrected confirmation password`,
+          submissions.length === previousCount + 1 && confirmation.validity.valid,
+        );
+      }
+    }
+
+    enterConfirmation("");
+    form.requestSubmit();
+    demo.setAttribute("locale", "en");
+    await settle();
+    check(
+      "the existing confirmation error is translated by the Form rule",
+      confirmation.validationMessage === "The passwords do not match." &&
+        confirmationItem.shadowRoot.querySelector(".l-form-item__error")?.textContent ===
+          "The passwords do not match.",
+    );
+    password.value = "short";
+    form.requestSubmit();
+    check(
+      "the password length message follows the selected language",
+      password.validationMessage === "Enter a password with 8–30 characters.",
+    );
+  } finally {
+    demo.remove();
+  }
+}
+
 async function verifyExternalLoading() {
   login.view = "login";
   login.loginMethod = "email";
@@ -1712,7 +1959,7 @@ async function verifyDemoRequestOnFormSwitch() {
   const statuses = [];
   bindLoginDemoAuth(login, (status) => statuses.push(status), events.signal);
   try {
-    fill({ username: "demo@example.com", password: "demo123" });
+    fill({ username: "demo@example.com", password: "demo1234" });
     requestSubmit();
     check("the demo starts an asynchronous email login", login.loading);
 
@@ -1858,8 +2105,10 @@ window.loginFixture = {
   verifyFieldFocus,
   verifyAgreements,
   verifyAgreementUrls,
-  verifyLoginModes,
-  verifyDialCodes,
+  verifyLoginModes: () => withCodeClock(verifyLoginModes),
+  verifyDialCodes: () => withCodeClock(verifyDialCodes),
+  verifySendCodeCountdown: () => withCodeClock(verifySendCodeCountdown),
+  verifyPasswordLength,
   verifyExternalLoading,
   verifyDemoRequestOnFormSwitch,
   verifyHistorySync,

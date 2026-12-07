@@ -92,7 +92,7 @@ export function bindLoginDemoAuth(
       return run(() => {
         const { action, params } = detail;
         if (action === "login") {
-          return params.username === "demo@example.com" && params.password === "demo123"
+          return params.username === "demo@example.com" && params.password === "demo1234"
             ? "success"
             : undefined;
         }

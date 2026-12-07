@@ -101,7 +101,7 @@ function normalizeDialCodeOptions(value: unknown): LoginDialCodeOption[] {
 function phonePattern(dialCode: string) {
   // 国际号码最多 15 位数字，马来西亚本地号码可以带国内冠码 0。
   const trunkPrefix = dialCode === "+60" ? "0?" : "";
-  return `\\+[1-9][0-9]{5,14}|${trunkPrefix}[1-9][0-9]{5,${15 - dialCode.length}}`;
+  return `^(?:\\+[1-9][0-9]{5,14}|${trunkPrefix}[1-9][0-9]{5,${15 - dialCode.length}})$`;
 }
 
 function phoneRequestParams(value: string, dialCode: string): LoginPhoneCodeRequest {
@@ -110,20 +110,30 @@ function phoneRequestParams(value: string, dialCode: string): LoginPhoneCodeRequ
   return { phone, dialCode };
 }
 
+const passwordMinLength = 8;
+const passwordMaxLength = 30;
+
 const fieldOptions = {
-  username: { type: "email", inputmode: "email", enterkeyhint: "next" },
-  phone: {
-    type: "tel",
-    inputmode: "tel",
-    enterkeyhint: "next",
-    pattern: phonePattern(phoneRegions[0].dialCode),
-  },
-  code: { type: "text", inputmode: "numeric", enterkeyhint: "go", pattern: "[0-9]{6}" },
+  username: { type: "text", inputmode: "email", enterkeyhint: "next" },
+  phone: { type: "tel", inputmode: "tel", enterkeyhint: "next" },
+  code: { type: "text", inputmode: "numeric", enterkeyhint: "go" },
   password: { type: "password", enterkeyhint: "go" },
   confirmation: { type: "password", enterkeyhint: "go" },
 };
 type FieldName = keyof typeof fieldOptions;
 const fieldNames = Object.keys(fieldOptions) as FieldName[];
+const fieldRules = {
+  // 保留 type=email 原有的格式限制和对首尾 ASCII 空白的处理。
+  username: {
+    pattern:
+      /^[\t\f ]*[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*[\t\f ]*$/
+        .source,
+  },
+  phone: { pattern: phonePattern(phoneRegions[0].dialCode) },
+  code: { pattern: "^[0-9]{6}$" },
+  password: { pattern: `^[\\s\\S]{${passwordMinLength},${passwordMaxLength}}$` },
+  confirmation: { verify: "same:password" },
+};
 
 const messages = {
   zh: {
@@ -147,6 +157,7 @@ const messages = {
     usernameInvalid: "请输入正确的邮箱地址",
     phoneInvalid: "请输入正确的手机号",
     codeInvalid: "请输入正确的验证码",
+    passwordInvalid: `请输入 ${passwordMinLength}～${passwordMaxLength} 个字符的密码`,
     reveal: "显示密码",
     submit: "登录",
     methodLabel: "登录方式",
@@ -160,6 +171,7 @@ const messages = {
     resetSubmit: "重置密码",
     registerSubmit: "注册",
     sendCode: "获取验证码",
+    resendCodeAfter: (seconds: number) => `${seconds}s 后可重新获取验证码`,
     passwordMismatch: "两次输入的密码不一致。",
     agree: "我已阅读并同意 ",
     terms: "服务协议",
@@ -188,6 +200,7 @@ const messages = {
     usernameInvalid: "Enter a valid email address.",
     phoneInvalid: "Enter a valid phone number.",
     codeInvalid: "Enter a valid verification code.",
+    passwordInvalid: `Enter a password with ${passwordMinLength}–${passwordMaxLength} characters.`,
     reveal: "Show password",
     submit: "Sign in",
     methodLabel: "Sign-in method",
@@ -201,6 +214,7 @@ const messages = {
     resetSubmit: "Reset password",
     registerSubmit: "Sign up",
     sendCode: "Get code",
+    resendCodeAfter: (seconds: number) => `Get another code in ${seconds}s`,
     passwordMismatch: "The passwords do not match.",
     agree: "I have read and agree to the ",
     terms: "Terms of Service",
@@ -360,6 +374,8 @@ export default class Login extends BaseComponent<LoginState> {
 
   private focusHeading = false;
   private controls?: LoginControls;
+  private sendCodeDeadline = 0;
+  private sendCodeTimer?: ReturnType<typeof setTimeout>;
   private historyWindow?: Window;
   private historyBackPending = false;
 
@@ -596,46 +612,51 @@ export default class Login extends BaseComponent<LoginState> {
       text: true,
       shape: "round",
     });
-    const fields = $$("l-form", { "label-position": "top", "inner-block": true }, [
-      $$(
-        "header",
-        { part: "header" },
-        $$("h2", { id: "login-heading", part: "heading", tabindex: "-1" }),
-      ),
-      $$("div", { class: "method-switch", part: "method-switch", role: "group", hidden: true }, [
-        $$("button", { type: "button", "data-method": "email" }, [
-          renderLoginIcon(MailOutlineIcon),
-          $$("span"),
+    // Login 按交互时机调用 Form 规则，提交时只校验当前方式显示的字段。
+    const fields = $$(
+      "l-form",
+      { "label-position": "top", "inner-block": true, novalidate: true },
+      [
+        $$(
+          "header",
+          { part: "header" },
+          $$("h2", { id: "login-heading", part: "heading", tabindex: "-1" }),
+        ),
+        $$("div", { class: "method-switch", part: "method-switch", role: "group", hidden: true }, [
+          $$("button", { type: "button", "data-method": "email" }, [
+            renderLoginIcon(MailOutlineIcon),
+            $$("span"),
+          ]),
+          $$("button", { type: "button", "data-method": "phone" }, [
+            renderLoginIcon(MobileOutlineIcon),
+            $$("span"),
+          ]),
         ]),
-        $$("button", { type: "button", "data-method": "phone" }, [
-          renderLoginIcon(MobileOutlineIcon),
-          $$("span"),
+        this.renderField("username"),
+        this.renderField("phone"),
+        this.renderField("code", sendCode),
+        this.renderField("password", reveal),
+        this.renderField("confirmation"),
+        this.renderAgreements(),
+        $$("div", { class: "submit-area" }, [
+          $$("l-button", {
+            exportparts: "default: submit",
+            class: "submit",
+            type: "primary",
+            shape: "round",
+            "html-type": "submit",
+            block: true,
+          }),
+          $$("div", { class: "view-actions", hidden: true }, [
+            $$("a", { href: "#", "data-view": "forgot-password" }),
+            $$("a", { href: "#", "data-view": "register" }),
+            $$("a", { href: "#", "data-view": "login" }),
+          ]),
         ]),
-      ]),
-      this.renderField("username"),
-      this.renderField("phone"),
-      this.renderField("code", sendCode),
-      this.renderField("password", reveal),
-      this.renderField("confirmation"),
-      this.renderAgreements(),
-      $$("div", { class: "submit-area" }, [
-        $$("l-button", {
-          exportparts: "default: submit",
-          class: "submit",
-          type: "primary",
-          shape: "round",
-          "html-type": "submit",
-          block: true,
-        }),
-        $$("div", { class: "view-actions", hidden: true }, [
-          $$("a", { href: "#", "data-view": "forgot-password" }),
-          $$("a", { href: "#", "data-view": "register" }),
-          $$("a", { href: "#", "data-view": "login" }),
-        ]),
-      ]),
-      $$("div", { class: "error", part: "error", role: "alert" }),
-      $$("slot", { name: "footer" }),
-    ]);
+        $$("div", { class: "error", part: "error", role: "alert" }),
+        $$("slot", { name: "footer" }),
+      ],
+    );
     const template = document.createDocumentFragment();
     template.append(
       $$("div", { class: "form-panel" }, [
@@ -664,7 +685,13 @@ export default class Login extends BaseComponent<LoginState> {
         ]),
         $$(
           "form",
-          { part: "form", method: "post", autocomplete: "off", "aria-labelledby": "login-heading" },
+          {
+            part: "form",
+            method: "post",
+            autocomplete: "off",
+            novalidate: true,
+            "aria-labelledby": "login-heading",
+          },
           fields,
         ),
       ]),
@@ -689,7 +716,7 @@ export default class Login extends BaseComponent<LoginState> {
         : undefined;
     return $$(
       "l-form-item",
-      { prop: name },
+      { prop: name, ...fieldRules[name] },
       $$("div", { class: "field" }, [
         $$("label", { for: id }),
         $$(
@@ -702,7 +729,7 @@ export default class Login extends BaseComponent<LoginState> {
             autocorrect: "off",
             autocapitalize: "none",
             spellcheck: "false",
-            required: true,
+            ...(name !== "confirmation" && { "aria-required": "true" }),
           },
           prefix ?? suffix,
         ),
@@ -788,13 +815,15 @@ export default class Login extends BaseComponent<LoginState> {
     }
     // Cancel before Form's bridge can publish its usual submit event with the field values.
     this.controls.nativeForm.addEventListener("submit", this.onSubmit, true);
-    this.controls.form.addEventListener("input", this.clearPasswordMismatch);
+    this.controls.form.addEventListener("input", this.onFieldInteraction);
+    this.controls.form.addEventListener("focusout", this.onFieldInteraction);
     this.root.addEventListener("click", this.onControlClick);
     this.root.addEventListener("auxclick", this.onControlClick);
     for (const image of [this.controls.logo, this.controls.image]) {
       image.addEventListener("load", this.updateImageVisibility);
       image.addEventListener("error", this.updateImageVisibility);
     }
+    this.tickSendCodeCountdown();
   }
 
   protected updateDOM(changed: Set<string>) {
@@ -803,12 +832,15 @@ export default class Login extends BaseComponent<LoginState> {
 
   beforeDestroy() {
     this.removeHistoryListener();
+    clearTimeout(this.sendCodeTimer);
+    this.sendCodeTimer = undefined;
     const controls = this.controls;
     controls?.nativeForm.removeEventListener("submit", this.onSubmit, true);
-    controls?.form.removeEventListener("input", this.clearPasswordMismatch);
     this.root.removeEventListener("click", this.onControlClick);
     this.root.removeEventListener("auxclick", this.onControlClick);
     if (controls) {
+      controls.form.removeEventListener("input", this.onFieldInteraction);
+      controls.form.removeEventListener("focusout", this.onFieldInteraction);
       controls.dialCode.removeEventListener("change", this.onDialCodeChange);
       const { checkbox, terms, privacy } = controls.agreements;
       checkbox.removeEventListener("invalid", this.onAgreementInvalid);
@@ -894,7 +926,6 @@ export default class Login extends BaseComponent<LoginState> {
     const { controls } = this;
     this._state.reveal = false;
     this._state.agreementInvalid = false;
-    controls?.fields.confirmation.input.setValidity();
     controls?.form.reset();
     if (controls) {
       controls.dialCode.value = this.defaultDialCode;
@@ -919,10 +950,10 @@ export default class Login extends BaseComponent<LoginState> {
       controls.english.setAttribute("aria-pressed", String(locale === "en"));
       controls.chinese.setAttribute("aria-pressed", String(locale === "zh"));
       for (const name of ["username", "phone", "code"] as const) {
-        const { label, input } = controls.fields[name];
+        const { item, label, input } = controls.fields[name];
         setText(label, text[name]);
         input.setAttribute("placeholder", text[`${name}Placeholder`]);
-        input.setAttribute("invalid-message", text[`${name}Invalid`]);
+        item.setAttribute("validity", text[`${name}Invalid`]);
       }
       controls.reveal.setAttribute("aria-label", text.reveal);
       controls.methodSwitch.setAttribute("aria-label", text.methodLabel);
@@ -945,16 +976,19 @@ export default class Login extends BaseComponent<LoginState> {
         : text.confirmationPlaceholder;
       setText(password.label, recovering ? text.newPassword : text.password);
       password.input.setAttribute("placeholder", passwordPlaceholder);
-      password.input.setAttribute("invalid-message", passwordPlaceholder);
       setText(confirmation.label, recovering ? text.newConfirmation : text.confirmation);
       confirmation.input.setAttribute("placeholder", confirmationPlaceholder);
-      confirmation.input.setAttribute("invalid-message", confirmationPlaceholder);
-      if (localeChanged && this.controls && confirmation.input.validity.customError)
-        confirmation.input.setValidity({ customError: true }, text.passwordMismatch);
+      if (localeChanged) {
+        password.item.setAttribute("validity", text.passwordInvalid);
+        confirmation.item.setAttribute("validity", text.passwordMismatch);
+      }
     }
     if (viewChanged) this.updateView(controls);
     else if (changed.has("loading")) this.updateLoading(controls);
-    else if (localeChanged || changed.has("loading-text")) this.updateSubmitText(controls);
+    else if (localeChanged || changed.has("loading-text")) {
+      this.updateSubmitText(controls);
+      if (localeChanged) this.updateSendCode(controls);
+    }
     if (changed.has("view") || changed.has("show-method-switch"))
       controls.methodSwitch.hidden = this.view !== "login" || !this._state.showMethodSwitch;
     if (!viewChanged && (changed.has("allow-register") || changed.has("allow-forgot-password")))
@@ -1012,7 +1046,6 @@ export default class Login extends BaseComponent<LoginState> {
       // 切换表单时保留联系方式，清除密码、验证码及上一表单的勾选。
       controls.fields.password.input.value = "";
       controls.fields.confirmation.input.value = "";
-      controls.fields.confirmation.input.setValidity();
       controls.fields.code.input.value = "";
       if (controls.agreements.checkbox.checked) controls.agreements.checkbox.checked = false;
       controls.form.clearValidate();
@@ -1148,7 +1181,7 @@ export default class Login extends BaseComponent<LoginState> {
     }
   };
 
-  private updateSubmitText({ submit, sendCode }: LoginControls) {
+  private updateSubmitText({ submit }: LoginControls) {
     const text = messages[this._state.locale];
     const action =
       this.view === "register"
@@ -1160,17 +1193,44 @@ export default class Login extends BaseComponent<LoginState> {
     const loadingText = this._state.loadingText || action;
     if (submit.getAttribute("loading-text") !== loadingText)
       submit.setAttribute("loading-text", loadingText);
-    setText(sendCode, text.sendCode);
   }
 
+  private get sendCodeRemaining(): number {
+    return Math.max(0, this.sendCodeDeadline - Date.now());
+  }
+
+  private updateSendCode({ sendCode }: LoginControls, remaining = this.sendCodeRemaining) {
+    const seconds = Math.ceil(remaining / 1000);
+    const text = messages[this._state.locale];
+    setText(sendCode, seconds ? `${seconds}s` : text.sendCode);
+    if (seconds) {
+      const label = text.resendCodeAfter(seconds);
+      if (sendCode.getAttribute("aria-label") !== label) sendCode.setAttribute("aria-label", label);
+    } else {
+      sendCode.removeAttribute("aria-label");
+    }
+    const disabled = this.disabled || this.loading || this.mode === "email" || seconds > 0;
+    if (sendCode.disabled !== disabled) sendCode.disabled = disabled;
+  }
+
+  private tickSendCodeCountdown = () => {
+    this.sendCodeTimer = undefined;
+    const { controls } = this;
+    if (!controls) return;
+    // 从截止时间计算余量，后台页面延迟执行时也能恢复到正确读数。
+    const remaining = this.sendCodeRemaining;
+    this.updateSendCode(controls, remaining);
+    if (remaining > 0 && this.controls === controls)
+      this.sendCodeTimer = setTimeout(this.tickSendCodeCountdown, remaining % 1000 || 1000);
+  };
+
   private updateDisabledControls(controls: LoginControls) {
-    const { reveal, submit, sendCode } = controls;
+    const { reveal, submit } = controls;
     const locked = this.disabled || this.loading;
     controls.dialCode.disabled = this.dialCodeDisabled;
     if (reveal.disabled !== locked) reveal.disabled = locked;
     if (submit.disabled !== locked) submit.disabled = locked;
-    const codeDisabled = locked || this.mode === "email";
-    if (sendCode.disabled !== codeDisabled) sendCode.disabled = codeDisabled;
+    this.updateSendCode(controls);
     for (const button of [
       controls.english,
       controls.chinese,
@@ -1214,17 +1274,6 @@ export default class Login extends BaseComponent<LoginState> {
     if (currentTarget !== target) return;
     const container = target === logo ? logo : visual;
     container.hidden = !target.hasAttribute("src") || target.naturalWidth === 0;
-  };
-
-  private clearPasswordMismatch = (event: Event) => {
-    const controls = this.controls;
-    if (!controls) return;
-    const { password, confirmation } = controls.fields;
-    if (
-      (event.target === password.input || event.target === confirmation.input) &&
-      confirmation.input.validity.customError
-    )
-      confirmation.input.setValidity();
   };
 
   private onControlClick = (event: Event) => {
@@ -1332,8 +1381,7 @@ export default class Login extends BaseComponent<LoginState> {
   private updatePhoneForDialCode(controls: LoginControls, clearCode: boolean) {
     const { phone, code } = controls.fields;
     const pattern = phonePattern(controls.dialCode.value);
-    if (phone.input.getAttribute("pattern") !== pattern)
-      phone.input.setAttribute("pattern", pattern);
+    if (phone.item.getAttribute("pattern") !== pattern) phone.item.setAttribute("pattern", pattern);
     // 区号改变后，原验证码不再对应当前本地号码。
     if (clearCode && !String(phone.input.value).startsWith("+")) {
       code.input.value = "";
@@ -1341,11 +1389,36 @@ export default class Login extends BaseComponent<LoginState> {
     }
   }
 
+  private onFieldInteraction = (event: Event) => {
+    const { controls } = this;
+    if (!controls || this.disabled || this.loading) return;
+    const { fields, form } = controls;
+    const name = fieldNames.find(
+      (key) => fields[key].input === event.target && !fields[key].item.hidden,
+    );
+    if (!name) return;
+
+    const errors = form.validationErrors;
+    if (event.type === "focusout") {
+      if (!errors[name]) form.validateFieldSync(name);
+    } else {
+      const names = errors[name] ? [name] : [];
+      if (name === "password" && !fields.confirmation.item.hidden && errors.confirmation)
+        names.push("confirmation");
+      if (names.length) form.validateFieldSync(names);
+    }
+  };
+
   private sendVerificationCode(controls: LoginControls) {
     const { mode } = this;
-    if (mode === "email" || this.loading) return;
-    const recipient = controls.fields[mode === "phone" ? "phone" : "username"].input;
-    if (recipient.disabled || !recipient.reportValidity()) return;
+    if (mode === "email" || this.loading || this.sendCodeRemaining > 0) return;
+    const name = mode === "phone" ? "phone" : "username";
+    const recipient = controls.fields[name].input;
+    if (recipient.isDisabled()) return;
+    if (!controls.form.validateFieldSync(name).result) {
+      recipient.focus();
+      return;
+    }
     const address = String(recipient.value).trim();
     const detail: LoginSendCodeDetail = {
       params:
@@ -1353,6 +1426,9 @@ export default class Login extends BaseComponent<LoginState> {
           ? phoneRequestParams(address, controls.dialCode.value)
           : { email: address, purpose: mode },
     };
+    this.sendCodeDeadline = Date.now() + 60_000;
+    clearTimeout(this.sendCodeTimer);
+    this.tickSendCodeCountdown();
     this.emit("send-code", { detail });
   }
 
@@ -1369,11 +1445,11 @@ export default class Login extends BaseComponent<LoginState> {
           params: { ...phoneRequestParams(phone, dialCode), code },
         };
       case "forgot-password":
-        return { action: "reset-password", params: { email: username, code, password } };
+        return { action: "reset-password", params: { email: username.trim(), code, password } };
       case "register":
-        return { action: "register", params: { email: username, code, password } };
+        return { action: "register", params: { email: username.trim(), code, password } };
       default:
-        return { action: "login", params: { username, password } };
+        return { action: "login", params: { username: username.trim(), password } };
     }
   }
 
@@ -1391,19 +1467,21 @@ export default class Login extends BaseComponent<LoginState> {
       this._changedProperties.has("show-privacy")
     )
       this.updateAgreements(controls.agreements);
-    if (!controls.nativeForm.reportValidity()) return;
-    if (!controls.agreements.row.hidden && !controls.agreements.checkbox.checked) {
-      this.onAgreementInvalid();
+    const fields = fieldNames.filter((name) => !controls.fields[name].item.hidden);
+    const { result, errors } = controls.form.validateFieldSync(fields);
+    const { checkbox, row } = controls.agreements;
+    const missingConsent = !row.hidden && !checkbox.checked;
+    if (missingConsent) this.onAgreementInvalid();
+    if (!result) {
+      const firstInvalid = fields.find((name) => errors[name]);
+      if (firstInvalid) controls.fields[firstInvalid].input.focus();
       return;
     }
-
+    if (missingConsent) {
+      checkbox.focus();
+      return;
+    }
     const data = controls.form.getData();
-    if (this.view !== "login" && data.password !== data.confirmation) {
-      const { input } = controls.fields.confirmation;
-      input.setValidity({ customError: true }, messages[this._state.locale].passwordMismatch);
-      input.reportValidity();
-      return;
-    }
     this.emit("submit", { detail: this.getSubmitPayload(mode, data, controls.dialCode.value) });
   };
 }

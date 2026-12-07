@@ -907,15 +907,21 @@ export default class Form extends BaseComponent<FormState> {
   }
 
   public async validateField(field: string | string[]) {
-    const names = [...new Set(Array.isArray(field) ? field : [field])];
-    if (names.length === 0) return;
-    const errors = this.validateKeys(names, this.validationData(names));
-    this.applyFieldErrors(errors, names, false);
-    if (Object.values(errors).some(Boolean)) {
+    const { result, errors } = this.validateFieldSync(field);
+    if (!result) {
       const error = new Error("validate field error") as Error & { detail: typeof errors };
       error.detail = errors;
       throw error;
     }
+  }
+
+  /** @internal 由接管提交的业务组件同步校验并展示指定字段的错误。 */
+  public validateFieldSync(field: string | string[]) {
+    const names = [...new Set(Array.isArray(field) ? field : [field])];
+    if (names.length === 0) return { result: true, errors: {} };
+    const errors = this.validateKeys(names, this.validationData(names));
+    this.applyFieldErrors(errors, names, false);
+    return { result: !Object.values(errors).some(Boolean), errors };
   }
 
   /** 当前错误快照；普通数据，不再暴露 signal 调用接口。 */
