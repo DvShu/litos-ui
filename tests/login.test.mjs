@@ -90,9 +90,9 @@ for (const [name, path] of [
           }
           assert.equal(await evaluate("!!window.loginFixture"), true, "Login fixture did not load");
           await invoke("setup");
-          const { username, password } = await evaluate("window.loginFixture.credentials");
-          await invoke("focusUsername");
-          await call("Input.insertText", { text: username });
+          const { email, password } = await evaluate("window.loginFixture.credentials");
+          await invoke("focusEmail");
+          await call("Input.insertText", { text: email });
           await press("Enter", "Enter", 13, "\r");
           await invoke("verifyMissingPassword");
           await invoke("focusPassword");

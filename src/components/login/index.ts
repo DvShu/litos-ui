@@ -12,7 +12,7 @@ import type Input from "../input";
 import css from "./index.less?inline";
 
 export interface LoginCredentials {
-  username: string;
+  email: string;
   password: string;
 }
 
@@ -114,7 +114,7 @@ const passwordMinLength = 8;
 const passwordMaxLength = 30;
 
 const fieldOptions = {
-  username: { type: "text", inputmode: "email", enterkeyhint: "next" },
+  email: { type: "text", inputmode: "email", enterkeyhint: "next" },
   phone: { type: "tel", inputmode: "tel", enterkeyhint: "next" },
   code: { type: "text", inputmode: "numeric", enterkeyhint: "go" },
   password: { type: "password", enterkeyhint: "go" },
@@ -124,7 +124,7 @@ type FieldName = keyof typeof fieldOptions;
 const fieldNames = Object.keys(fieldOptions) as FieldName[];
 const fieldRules = {
   // 保留 type=email 原有的格式限制和对首尾 ASCII 空白的处理。
-  username: {
+  email: {
     pattern:
       /^[\t\f ]*[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*[\t\f ]*$/
         .source,
@@ -138,7 +138,7 @@ const fieldRules = {
 const messages = {
   zh: {
     heading: "登录",
-    username: "邮箱",
+    email: "邮箱",
     password: "密码",
     confirmation: "确认密码",
     newPassword: "新密码",
@@ -147,14 +147,14 @@ const messages = {
     language: "登录语言",
     dialCode: "国家或地区电话区号",
     code: "验证码",
-    usernamePlaceholder: "请输入邮箱",
+    emailPlaceholder: "请输入邮箱",
     passwordPlaceholder: "请输入密码",
     confirmationPlaceholder: "请再次输入密码",
     newPasswordPlaceholder: "请输入新密码",
     newConfirmationPlaceholder: "请再次输入新密码",
     phonePlaceholder: "请输入手机号",
     codePlaceholder: "请输入 6 位验证码",
-    usernameInvalid: "请输入正确的邮箱地址",
+    emailInvalid: "请输入正确的邮箱地址",
     phoneInvalid: "请输入正确的手机号",
     codeInvalid: "请输入正确的验证码",
     passwordInvalid: `请输入 ${passwordMinLength}～${passwordMaxLength} 个字符的密码`,
@@ -181,7 +181,7 @@ const messages = {
   },
   en: {
     heading: "Sign in",
-    username: "Email",
+    email: "Email",
     password: "Password",
     confirmation: "Confirm password",
     newPassword: "New password",
@@ -190,14 +190,14 @@ const messages = {
     language: "Sign-in language",
     dialCode: "Country or region calling code",
     code: "Verification code",
-    usernamePlaceholder: "Enter your email",
+    emailPlaceholder: "Enter your email",
     passwordPlaceholder: "Enter your password",
     confirmationPlaceholder: "Enter your password again",
     newPasswordPlaceholder: "Enter your new password",
     newConfirmationPlaceholder: "Enter your new password again",
     phonePlaceholder: "Enter your phone number",
     codePlaceholder: "Enter the 6-digit code",
-    usernameInvalid: "Enter a valid email address.",
+    emailInvalid: "Enter a valid email address.",
     phoneInvalid: "Enter a valid phone number.",
     codeInvalid: "Enter a valid verification code.",
     passwordInvalid: `Enter a password with ${passwordMinLength}–${passwordMaxLength} characters.`,
@@ -638,7 +638,7 @@ export default class Login extends BaseComponent<LoginState> {
             $$("span"),
           ]),
         ]),
-        this.renderField("username"),
+        this.renderField("email"),
         this.renderField("phone"),
         this.renderField("code", sendCode),
         this.renderField("password", reveal),
@@ -986,7 +986,7 @@ export default class Login extends BaseComponent<LoginState> {
       controls.languageSwitch.setAttribute("aria-label", text.language);
       controls.english.setAttribute("aria-pressed", String(locale === "en"));
       controls.chinese.setAttribute("aria-pressed", String(locale === "zh"));
-      for (const name of ["username", "phone", "code"] as const) {
+      for (const name of ["email", "phone", "code"] as const) {
         const { item, label, input } = controls.fields[name];
         setText(label, text[name]);
         input.setAttribute("placeholder", text[`${name}Placeholder`]);
@@ -1089,7 +1089,7 @@ export default class Login extends BaseComponent<LoginState> {
     }
     controls.nativeForm.dataset.mode = mode;
     const visible = {
-      username: !phoneLogin,
+      email: !phoneLogin,
       password: !phoneLogin,
       phone: phoneLogin,
       code: phoneLogin || confirmPassword,
@@ -1449,7 +1449,7 @@ export default class Login extends BaseComponent<LoginState> {
   private sendVerificationCode(controls: LoginControls) {
     const { mode } = this;
     if (mode === "email" || this.loading || this.sendCodeRemaining > 0) return;
-    const name = mode === "phone" ? "phone" : "username";
+    const name = mode === "phone" ? "phone" : "email";
     const recipient = controls.fields[name].input;
     if (recipient.isDisabled()) return;
     if (!controls.form.validateFieldSync(name).result) {
@@ -1474,7 +1474,7 @@ export default class Login extends BaseComponent<LoginState> {
     data: Record<string, string>,
     dialCode: string,
   ): LoginSubmitDetail {
-    const { username, password, phone, code } = data;
+    const { email, password, phone, code } = data;
     switch (mode) {
       case "phone":
         return {
@@ -1482,11 +1482,11 @@ export default class Login extends BaseComponent<LoginState> {
           params: { ...phoneRequestParams(phone, dialCode), code },
         };
       case "forgot-password":
-        return { action: "reset-password", params: { email: username.trim(), code, password } };
+        return { action: "reset-password", params: { email: email.trim(), code, password } };
       case "register":
-        return { action: "register", params: { email: username.trim(), code, password } };
+        return { action: "register", params: { email: email.trim(), code, password } };
       default:
-        return { action: "login", params: { username: username.trim(), password } };
+        return { action: "login", params: { email: email.trim(), password } };
     }
   }
 

@@ -62,8 +62,8 @@ async function withCodeClock(verify) {
     }
   }
 }
-const credentials = { username: "fixture-user@example.test", password: "fixture-password!" };
-const retryCredentials = { username: "retry-user@example.test", password: "retry-password!" };
+const credentials = { email: "fixture-user@example.test", password: "fixture-password!" };
+const retryCredentials = { email: "retry-user@example.test", password: "retry-password!" };
 const errorText = "<b data-login-error-probe>Sign-in failed. Try again.</b>";
 const gif = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 check(
@@ -93,9 +93,9 @@ scope.append(login);
 document.body.append(boundary);
 
 const root = () => login.shadowRoot ?? login;
-const usernameField = () => root().querySelector('l-input[name="username"]');
+const emailField = () => root().querySelector('l-input[name="email"]');
 const passwordField = () => root().querySelector('l-input[name="password"]');
-const username = () => usernameField().shadowRoot.querySelector("input");
+const emailInput = () => emailField().shadowRoot.querySelector("input");
 const password = () => passwordField().shadowRoot.querySelector("input");
 const submit = () => root().querySelector('l-button[html-type="submit"]');
 const spinner = () => submit().shadowRoot.querySelector("l-loading-icon");
@@ -120,10 +120,10 @@ const shown = () =>
   toggle().getAttribute("aria-pressed") === "true" &&
   visibleEye() === "l-eye-off-outline-icon";
 const fieldsMatch = (values) =>
-  username().value === values.username && password().value === values.password;
+  emailInput().value === values.email && password().value === values.password;
 const fill = (values) => {
   for (const [input, value] of [
-    [username(), values.username],
+    [emailInput(), values.email],
     [password(), values.password],
   ]) {
     input.value = value;
@@ -162,7 +162,7 @@ function verifyInitialRender() {
   );
   check(
     "the native inputs have English placeholders on first render",
-    shadow.querySelector("#login-username").shadowRoot.querySelector("input").placeholder ===
+    shadow.querySelector("#login-email").shadowRoot.querySelector("input").placeholder ===
       "Enter your email" &&
       shadow.querySelector("#login-password").shadowRoot.querySelector("input").placeholder ===
         "Enter your password",
@@ -240,13 +240,13 @@ async function setup() {
       : login.constructor === customElements.get("l-login"),
   );
   check(
-    "username and password are native inputs",
-    username() instanceof HTMLInputElement && password() instanceof HTMLInputElement,
+    "email and password are native inputs",
+    emailInput() instanceof HTMLInputElement && password() instanceof HTMLInputElement,
   );
   check(
     "credential fields use a single border on the shared input component",
     [
-      [usernameField(), username()],
+      [emailField(), emailInput()],
       [passwordField(), password()],
     ].every(([field, input]) => {
       const style = getComputedStyle(field);
@@ -261,14 +261,14 @@ async function setup() {
     "shared form, field and submit components belong to the login form",
     form() instanceof HTMLFormElement &&
       form() === root().querySelector("l-form").nativeForm &&
-      usernameField().form === form() &&
+      emailField().form === form() &&
       passwordField().form === form() &&
       root().querySelectorAll("l-form-item:not([hidden])").length === 2,
   );
   check(
     "the native form and both inputs opt out of autocomplete",
     form().autocomplete === "off" &&
-      username().autocomplete === "off" &&
+      emailInput().autocomplete === "off" &&
       password().autocomplete === "off",
   );
   if (__LOGIN_SOURCE__) {
@@ -298,15 +298,15 @@ async function setup() {
   check("a submit listener need not be registered before mounting", !submit().matches(":disabled"));
   check(
     "the default login uses Chinese placeholders",
-    username().placeholder === "请输入邮箱" && password().placeholder === "请输入密码",
+    emailInput().placeholder === "请输入邮箱" && password().placeholder === "请输入密码",
   );
   check(
     "credential inputs keep their editing hints and accessible labels",
-    username().enterKeyHint === "next" &&
+    emailInput().enterKeyHint === "next" &&
       password().enterKeyHint === "go" &&
-      !username().spellcheck &&
+      !emailInput().spellcheck &&
       !password().spellcheck &&
-      !!username().getAttribute("aria-label") &&
+      !!emailInput().getAttribute("aria-label") &&
       !!password().getAttribute("aria-label"),
   );
 
@@ -317,10 +317,10 @@ async function setup() {
   }
 
   await settle();
-  fill({ username: "", password: credentials.password });
+  fill({ email: "", password: credentials.password });
   requestSubmit();
   await settle();
-  check("missing username does not emit a submit event", submitEvents.length === 0);
+  check("missing email does not emit a submit event", submitEvents.length === 0);
   login.reset();
 }
 
@@ -342,7 +342,7 @@ async function verifyKeyboardToggle() {
       button.matches(":focus-visible") &&
       getComputedStyle(button, "::after").borderBlockEndWidth === "2px",
   );
-  for (const field of [usernameField(), passwordField()]) {
+  for (const field of [emailField(), passwordField()]) {
     field.formStateRestoreCallback("autofilled value", "autocomplete");
     field.formStateRestoreCallback(JSON.stringify({ version: 1, value: "stale value" }), "restore");
   }
@@ -358,7 +358,7 @@ async function verifyKeyboardSubmit() {
   await settle();
   const event = submitEvents[0];
   check(
-    "Enter emits one composed submit event with only the action and params",
+    "Enter emits one composed submit event with email and password",
     submitEvents.length === 1 &&
       event.bubbles &&
       event.composed &&
@@ -383,7 +383,7 @@ async function verifyKeyboardSubmit() {
   await settle();
   check(
     "application reset clears the form and remasks the password",
-    masked() && fieldsMatch({ username: "", password: "" }),
+    masked() && fieldsMatch({ email: "", password: "" }),
   );
 }
 
@@ -413,7 +413,7 @@ async function verifyErrorsAndReset() {
   await settle();
   check(
     "reset clears fields while preserving application loading and error state",
-    login.loading && alertText() === errorText && fieldsMatch({ username: "", password: "" }),
+    login.loading && alertText() === errorText && fieldsMatch({ email: "", password: "" }),
   );
   login.loading = false;
   login.setAttribute("error-text", "   ");
@@ -537,11 +537,11 @@ async function verifyReconnect() {
   check("a nested icon click reaches the password toggle after reconnect", shown());
   toggle().click();
   await settle();
-  fill(retryCredentials);
+  fill({ ...retryCredentials, email: ` ${retryCredentials.email} ` });
   requestSubmit();
   await settle();
   check(
-    "the reconnected form emits exactly one event with new credentials",
+    "the reconnected form emits exactly one event with trimmed email credentials",
     submitEvents.length === count + 1 &&
       matchesDetail(submitEvents.at(-1), { action: "login", params: retryCredentials }),
   );
@@ -643,7 +643,7 @@ async function verifyAttributeUpdates() {
       submit().textContent === "Sign in" &&
       toggle().getAttribute("aria-label") === "Show password" &&
       form().lang === "en" &&
-      username().placeholder === "Enter your email" &&
+      emailInput().placeholder === "Enter your email" &&
       password().placeholder === "Enter your password" &&
       password() === passwordInput &&
       fieldsMatch(credentials),
@@ -671,11 +671,11 @@ async function verifyAttributeUpdates() {
     shadow.querySelector("h2").textContent === "登录" &&
       toggle().getAttribute("aria-label") === "显示密码" &&
       form().lang === "zh-CN" &&
-      username().placeholder === "请输入邮箱" &&
+      emailInput().placeholder === "请输入邮箱" &&
       password().placeholder === "请输入密码" &&
       description.textContent === "Updated description" &&
       image.alt === "" &&
-      !username().value &&
+      !emailInput().value &&
       !password().value,
   );
   login.removeAttribute("description");
@@ -1005,7 +1005,7 @@ async function verifyFieldFocus() {
     getComputedStyle(selectedMethod).color === white &&
       getComputedStyle(selectedGlyph).stroke === white,
   );
-  for (const field of [usernameField(), passwordField()]) {
+  for (const field of [emailField(), passwordField()]) {
     const input = field.shadowRoot.querySelector("input");
     for (const transition of field.getAnimations()) transition.finish();
     const resting = getComputedStyle(field);
@@ -1151,7 +1151,7 @@ async function verifyAgreements() {
   );
   check(
     "the checkbox does not add a field to native form data",
-    [...new FormData(form()).keys()].join(",") === "username,password",
+    [...new FormData(form()).keys()].join(",") === "email,password",
   );
 
   requestSubmit();
@@ -1159,7 +1159,7 @@ async function verifyAgreements() {
   check(
     "accepting the agreements permits login and does not add data to the authentication payload",
     submitted.length === 1 &&
-      submitted[0].username === credentials.username &&
+      submitted[0].email === credentials.email &&
       submitted[0].password === credentials.password &&
       Object.keys(submitted[0]).length === 2,
   );
@@ -1281,7 +1281,7 @@ async function verifyLoginModes(advance) {
   const phoneNumber = "+12025550142";
   check(
     "email and password are the default login fields and the method switch is visible",
-    username().inputMode === "email" && !switcher.hidden && visibleFields() === "username,password",
+    emailInput().inputMode === "email" && !switcher.hidden && visibleFields() === "email,password",
   );
   const slotButton = document.createElement("button");
   slotButton.slot = "footer";
@@ -1472,27 +1472,27 @@ async function verifyLoginModes(advance) {
       location.href === page &&
       shadow.activeElement === shadow.querySelector('[part="heading"]') &&
       switcher.hidden &&
-      visibleFields() === "username,code,password,confirmation" &&
+      visibleFields() === "email,code,password,confirmation" &&
       password().placeholder === "请输入新密码" &&
       confirmation.placeholder === "请再次输入新密码" &&
       submit().textContent === "重置密码",
   );
-  enter(username(), "invalid-email");
+  enter(emailInput(), "invalid-email");
   send.click();
   check(
     "requesting an email code requires a valid address and shows the email validation message",
     codeEvents.length === startCodes + 1 &&
-      usernameField().validity.customError &&
-      usernameField().validationMessage === "请输入正确的邮箱地址",
+      emailField().validity.customError &&
+      emailField().validationMessage === "请输入正确的邮箱地址",
   );
-  enter(username(), ` ${credentials.username} `);
+  enter(emailInput(), ` ${credentials.email} `);
   send.click();
   await settle();
   check(
     "password reset can request an email code without filling passwords",
     codeEvents.length === startCodes + 2 &&
       matchesDetail(codeEvents.at(-1), {
-        params: { email: credentials.username, purpose: "forgot-password" },
+        params: { email: credentials.email, purpose: "forgot-password" },
       }),
   );
   enter(code, "001234");
@@ -1513,7 +1513,7 @@ async function verifyLoginModes(advance) {
     submitEvents.length === start + 2 &&
       matchesDetail(submitEvents.at(-1), {
         action: "reset-password",
-        params: { email: credentials.username, code: "001234", password: credentials.password },
+        params: { email: credentials.email, code: "001234", password: credentials.password },
       }) &&
       confirmation.value === credentials.password &&
       password().value === credentials.password &&
@@ -1544,7 +1544,7 @@ async function verifyLoginModes(advance) {
       location.href === page &&
       login.view === "register" &&
       switcher.hidden &&
-      visibleFields() === "username,code,password,confirmation" &&
+      visibleFields() === "email,code,password,confirmation" &&
       password().placeholder === "请输入密码" &&
       confirmation.placeholder === "请再次输入密码" &&
       submit().textContent === "注册",
@@ -1556,7 +1556,7 @@ async function verifyLoginModes(advance) {
     "registration and reset use distinct email code purposes",
     codeEvents.length === startCodes + 3 &&
       matchesDetail(codeEvents.at(-1), {
-        params: { email: credentials.username, purpose: "register" },
+        params: { email: credentials.email, purpose: "register" },
       }),
   );
   enter(password(), credentials.password);
@@ -1571,7 +1571,7 @@ async function verifyLoginModes(advance) {
     submitEvents.length === start + 3 &&
       matchesDetail(submitEvents.at(-1), {
         action: "register",
-        params: { email: credentials.username, code: "012345", password: credentials.password },
+        params: { email: credentials.email, code: "012345", password: credentials.password },
       }) &&
       password().value === credentials.password &&
       confirmation.value === credentials.password &&
@@ -1848,13 +1848,13 @@ async function verifySendCodeCountdown(advance) {
     await settle();
     check("the expired send button is enabled when loading ends", !button().disabled);
 
-    shadow().querySelector("#login-username").value = credentials.username;
+    shadow().querySelector("#login-email").value = credentials.email;
     button().click();
     check(
       "sending an email code also starts the full countdown",
       codeEvents.length === count + 2 &&
         matchesDetail(codeEvents.at(-1), {
-          params: { email: credentials.username, purpose: "register" },
+          params: { email: credentials.email, purpose: "register" },
         }) &&
         button().disabled &&
         button().textContent === "60s",
@@ -1870,7 +1870,7 @@ async function verifyPasswordLength() {
   const shadow = demo.shadowRoot;
   const form = shadow.querySelector("form");
   const validation = shadow.querySelector("l-form");
-  const email = shadow.querySelector("#login-username");
+  const email = shadow.querySelector("#login-email");
   const password = shadow.querySelector("#login-password");
   const confirmation = shadow.querySelector("#login-confirmation");
   const code = shadow.querySelector("#login-code");
@@ -1888,7 +1888,7 @@ async function verifyPasswordLength() {
     const passwordRule = rules.password;
     check(
       "all credential fields are registered in the Form rule table",
-      ["username", "phone", "code", "password"].every(
+      ["email", "phone", "code", "password"].every(
         (name) => rules[name][0].rule instanceof RegExp,
       ) &&
         rules.confirmation.length === 1 &&
@@ -1916,7 +1916,7 @@ async function verifyPasswordLength() {
     ]) {
       demo.view = view;
       await settle();
-      email.value = credentials.username;
+      email.value = credentials.email;
       code.value = "123456";
       for (const [length, accepted] of [
         [7, false],
@@ -2035,7 +2035,7 @@ async function verifyDemoRequestOnFormSwitch() {
   const statuses = [];
   bindLoginDemoAuth(login, (status) => statuses.push(status), events.signal);
   try {
-    fill({ username: "demo@example.com", password: "demo1234" });
+    fill({ email: "demo@example.com", password: "demo1234" });
     requestSubmit();
     check("the demo starts an asynchronous email login", login.loading);
 
@@ -2060,7 +2060,7 @@ async function verifyDemoRequestOnFormSwitch() {
     await settle();
     check("switching forms clears a completed demo status", statuses.at(-1) === null);
 
-    fill({ username: "demo@example.com", password: "incorrect-password" });
+    fill({ email: "demo@example.com", password: "incorrect-password" });
     requestSubmit();
     await new Promise((resolve) => setTimeout(resolve, 550));
     check("a failed demo request shows an error in its form", !!alertText());
@@ -2165,7 +2165,7 @@ window.loginFixture = {
   checks,
   credentials,
   setup,
-  focusUsername: () => username().focus(),
+  focusEmail: () => emailInput().focus(),
   focusPassword: () => password().focus(),
   focusToggle: () => toggle().focus(),
   verifyMissingPassword,

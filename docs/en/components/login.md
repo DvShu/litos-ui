@@ -327,7 +327,7 @@ Add `sync-history` to restore the form from the URL’s `view` query parameter. 
 <!-- prettier-ignore -->
 | `action` | 操作 | `params` |
 | --- | --- | --- |
-| `login` | 邮箱登录 | `{ username, password }`，其中 `username` 是邮箱。 |
+| `login` | 邮箱登录 | `{ email, password }` |
 | `phone-login` | 手机登录 | `{ phone, code }` |
 | `register` | 注册 | `{ email, code, password }` |
 | `reset-password` | 重置密码 | `{ email, code, password }`，其中 `password` 是新密码。 |
@@ -368,4 +368,4 @@ Add `sync-history` to restore the form from the URL’s `view` query parameter. 
 
 ### CSS Parts
 
-`form`、`header`、`heading`、`description`、`logo`、`method-switch`、`username`（邮箱）、`password`、`phone`、`code`、`confirmation`、`send-code`、`reveal`、`agreements`、`terms-link`、`privacy-link`、`submit`、`error`、`visual`、`image`。插图默认以 `object-fit: cover` 填满图片区域，可通过 `::part(image)` 调整裁剪方式。
+`form`、`header`、`heading`、`description`、`logo`、`method-switch`、`email`、`password`、`phone`、`code`、`confirmation`、`send-code`、`reveal`、`agreements`、`terms-link`、`privacy-link`、`submit`、`error`、`visual`、`image`。插图默认以 `object-fit: cover` 填满图片区域，可通过 `::part(image)` 调整裁剪方式。
