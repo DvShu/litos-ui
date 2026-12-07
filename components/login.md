@@ -247,7 +247,7 @@ login.querySelector('select[slot="language"]').addEventListener("change", (event
 
 | `action` | 操作 | `params` |
 | --- | --- | --- |
-| `login` | 邮箱登录 | `{ username, password }`，其中 `username` 是邮箱。 |
+| `login` | 邮箱登录 | `{ email, password }` |
 | `phone-login` | 手机登录 | `{ phone, dialCode?, code }` |
 | `register` | 注册 | `{ email, code, password }` |
 | `reset-password` | 重置密码 | `{ email, code, password }`，其中 `password` 是新密码。 |
@@ -288,4 +288,4 @@ login.querySelector('select[slot="language"]').addEventListener("change", (event
 
 ### CSS Parts
 
-`form`、`header`、`heading`、`description`、`logo`、`language-switch`（内置语言切换器）、`method-switch`、`username`（邮箱）、`password`、`phone`、`dial-code`（电话区号）、`code`、`confirmation`、`send-code`、`reveal`、`agreements`、`terms-link`、`privacy-link`、`submit`、`error`、`visual`、`image`。插图默认以 `object-fit: cover` 填满图片区域，可通过 `::part(image)` 调整裁剪方式。
+`form`、`header`、`heading`、`description`、`logo`、`language-switch`（内置语言切换器）、`method-switch`、`email`、`password`、`phone`、`dial-code`（电话区号）、`code`、`confirmation`、`send-code`、`reveal`、`agreements`、`terms-link`、`privacy-link`、`submit`、`error`、`visual`、`image`。插图默认以 `object-fit: cover` 填满图片区域，可通过 `::part(image)` 调整裁剪方式。
