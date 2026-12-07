@@ -264,16 +264,16 @@ login.querySelector('select[slot="language"]').addEventListener("change", (event
 
 ## 自定义错误提示
 
-通过 `error-text` 显示服务端请求失败后的提示。输入 `demo@example.com` 和任意 8～30 个字符的密码，再提交体验。
+通过 `error-text` 显示服务端请求失败后的提示，并用 `error-duration="5"` 设置 5 秒后自动清除。输入 `demo@example.com` 和任意 8～30 个字符的密码，再提交体验。
 
 <ClientOnly>
 <div ref="errorExample">
 <l-code-preview>
 <textarea lang="html">
-  <l-login id="login-with-error" show-method-switch="false"></l-login>
+  <l-login id="login-with-error" show-method-switch="false" error-duration="5"></l-login>
 </textarea>
 <div class="source"><textarea lang="html">
-  <l-login id="login-with-error" show-method-switch="false"></l-login>
+  <l-login id="login-with-error" show-method-switch="false" error-duration="5"></l-login>
 </textarea><textarea lang="js">
   const login = document.querySelector("#login-with-error");
   login.addEventListener("submit", () => {
@@ -308,6 +308,7 @@ login.querySelector('select[slot="language"]').addEventListener("change", (event
 | `loading` | `boolean` | `false` | 由调用方设置。加载期间输入框只读，提交和获取验证码均不可用。 |
 | `loading-text` | `string` | 当前提交按钮文字 | 加载图标旁的文字，支持动态修改。 |
 | `error-text` | `string` | 空字符串 | 显示调用方设置的错误文案。设为空白或移除属性可隐藏提示。 |
+| `error-duration` | `number` | `0` | 错误提示显示的秒数。正数启用自动清除，到期移除 `error-text`。`0` 表示持续显示。更换文案或时长会重新计时。 |
 | `logo-src` | `string` | 未设置 | 顶部 Logo 地址。可用 `setAttribute()` 换图。未设置、清空或加载失败时隐藏 Logo。 |
 | `logo-alt` | `string` | 空字符串 | Logo 的替代文本。 |
 | `image-src` | `string` | 未设置 | 插图地址，支持 PNG、JPG 和 GIF。地址为空或图片加载失败时，表单居中。 |

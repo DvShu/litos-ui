@@ -106,6 +106,7 @@ for (const [name, path] of [
           for (const method of [
             "verifyKeyboardSubmit",
             "verifyErrorsAndReset",
+            "verifyErrorDuration",
             "verifyDisabled",
             "verifyReconnect",
             "verifyFrameUpdates",

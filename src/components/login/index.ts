@@ -374,6 +374,7 @@ export default class Login extends BaseComponent<LoginState> {
 
   private focusHeading = false;
   private controls?: LoginControls;
+  private cancelErrorDismissal?: () => void;
   private sendCodeDeadline = 0;
   private sendCodeTimer?: ReturnType<typeof setTimeout>;
   private historyWindow?: Window;
@@ -397,6 +398,7 @@ export default class Login extends BaseComponent<LoginState> {
       "loading",
       "loading-text",
       "error-text",
+      "error-duration",
       "logo-src",
       "logo-alt",
       "image-src",
@@ -460,6 +462,10 @@ export default class Login extends BaseComponent<LoginState> {
         break;
       case "error-text":
         this._state.errorText = value?.trim() ?? "";
+        this.scheduleErrorDismissal();
+        break;
+      case "error-duration":
+        this.scheduleErrorDismissal();
         break;
       case "logo-src":
         this._state.logoSrc = value?.trim() || null;
@@ -823,6 +829,7 @@ export default class Login extends BaseComponent<LoginState> {
       image.addEventListener("load", this.updateImageVisibility);
       image.addEventListener("error", this.updateImageVisibility);
     }
+    this.scheduleErrorDismissal();
     this.tickSendCodeCountdown();
   }
 
@@ -832,6 +839,8 @@ export default class Login extends BaseComponent<LoginState> {
 
   beforeDestroy() {
     this.removeHistoryListener();
+    this.cancelErrorDismissal?.();
+    this.cancelErrorDismissal = undefined;
     clearTimeout(this.sendCodeTimer);
     this.sendCodeTimer = undefined;
     const controls = this.controls;
@@ -857,6 +866,34 @@ export default class Login extends BaseComponent<LoginState> {
     this.reset();
     this.focusHeading = false;
     this.controls = undefined;
+  }
+
+  private scheduleErrorDismissal(): void {
+    this.cancelErrorDismissal?.();
+    this.cancelErrorDismissal = undefined;
+    const duration = Number(this.getAttribute("error-duration")) * 1000;
+    const view = this.ownerDocument.defaultView;
+    if (
+      !this.controls ||
+      !view ||
+      !this._state.errorText ||
+      !Number.isFinite(duration) ||
+      duration <= 0
+    )
+      return;
+
+    // 按实际经过时间计算，跳帧或恢复后台标签页时仍按同一个截止时间清除。
+    const deadline = view.performance.now() + duration;
+    const tick = (timestamp: number) => {
+      if (timestamp < deadline) {
+        frame = view.requestAnimationFrame(tick);
+        return;
+      }
+      this.cancelErrorDismissal = undefined;
+      this.removeAttribute("error-text");
+    };
+    let frame = view.requestAnimationFrame(tick);
+    this.cancelErrorDismissal = () => view.cancelAnimationFrame(frame);
   }
 
   private updateHistoryListener() {

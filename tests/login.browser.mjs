@@ -426,6 +426,82 @@ async function verifyErrorsAndReset() {
   check("removing the error-text attribute clears the alert", !alertText());
 }
 
+function verifyErrorDuration() {
+  const demo = document.createElement("l-login");
+  const { requestAnimationFrame, cancelAnimationFrame } = window;
+  const { now } = performance;
+  const pendingFrames = new Map();
+  let time = 0;
+  let nextFrame = 0;
+  performance.now = () => time;
+  window.requestAnimationFrame = (callback) => {
+    const id = --nextFrame;
+    pendingFrames.set(id, callback);
+    return id;
+  };
+  window.cancelAnimationFrame = (id) => {
+    if (id < 0) pendingFrames.delete(id);
+    else cancelAnimationFrame.call(window, id);
+  };
+  const advanceFrame = (elapsed = 0) => {
+    time += elapsed;
+    for (const [id, callback] of [...pendingFrames]) {
+      if (pendingFrames.delete(id)) callback(time);
+    }
+  };
+  const displayed = () => demo.shadowRoot.querySelector('[part="error"]').textContent;
+
+  try {
+    demo.setAttribute("error-duration", "2");
+    demo.setAttribute("error-text", "First error");
+    scope.append(demo);
+    advanceFrame(1000);
+    check("the initial error is visible before its deadline", displayed() === "First error");
+    demo.setAttribute("error-text", "New error");
+    advanceFrame(1000);
+    check("replacing an error restarts its duration", displayed() === "New error");
+
+    demo.setAttribute("error-duration", "0.5");
+    advanceFrame(499);
+    check("a changed duration applies to the visible error", displayed() === "New error");
+    advanceFrame(1);
+    advanceFrame();
+    check(
+      "the deadline clears the attribute and alert",
+      !demo.hasAttribute("error-text") && !displayed(),
+    );
+
+    demo.setAttribute("error-text", "Keep while detached");
+    advanceFrame(100);
+    demo.remove();
+    advanceFrame(1000);
+    check(
+      "disconnect cancels the pending dismissal",
+      demo.getAttribute("error-text") === "Keep while detached",
+    );
+    scope.append(demo);
+    advanceFrame(500);
+    advanceFrame();
+    check(
+      "reconnecting restarts dismissal of a visible error",
+      !demo.hasAttribute("error-text") && !displayed(),
+    );
+
+    demo.setAttribute("error-text", "Persistent error");
+    demo.setAttribute("error-duration", "0");
+    advanceFrame(5000);
+    check(
+      "setting the duration to zero cancels automatic dismissal",
+      displayed() === "Persistent error",
+    );
+  } finally {
+    demo.remove();
+    performance.now = now;
+    window.requestAnimationFrame = requestAnimationFrame;
+    window.cancelAnimationFrame = cancelAnimationFrame;
+  }
+}
+
 async function verifyDisabled() {
   const count = submitEvents.length;
   fill(credentials);
@@ -2096,6 +2172,7 @@ window.loginFixture = {
   verifyKeyboardToggle,
   verifyKeyboardSubmit,
   verifyErrorsAndReset,
+  verifyErrorDuration,
   verifyDisabled,
   verifyReconnect,
   verifyFrameUpdates,
