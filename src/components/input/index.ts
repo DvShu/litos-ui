@@ -83,7 +83,12 @@ export default class Input extends FormInner<InputState> {
   }
 
   protected override attributeChanged(name: string, oldValue: string, newValue: string): void {
+    if (name === "placeholder") {
+      this.attributeChange(name, oldValue, newValue);
+      return;
+    }
     super.attributeChanged(name, oldValue, newValue);
+    if (name === "invalid-message") return;
     this.syncInputAttributes();
     if (name === "type" && this.$inner) {
       const dirty = this.dirtyValue;

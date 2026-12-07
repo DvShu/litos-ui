@@ -19,6 +19,8 @@ import type {
   NativeFieldValidity,
 } from "./context";
 
+type NativeConstraints = { flags: ValidityStateFlags; message: string };
+
 /** 原生表单控件公共基类；所有权由 FormOwner 维护，上下文只使用普通请求／定向事件。 */
 export default class FormInner<T = Record<string, any>> extends BaseComponent<T> {
   public static formAssociated = true;
@@ -45,6 +47,7 @@ export default class FormInner<T = Record<string, any>> extends BaseComponent<T>
   private manualValidity: ValidityStateFlags = {};
   private manualMessage = "";
   private businessMessage?: string;
+  private nativeConstraints?: NativeConstraints;
   private nativeValidity?: NativeFieldValidity;
   private displayedValidityMessage?: string;
   private itemPresentation?: {
@@ -232,7 +235,9 @@ export default class FormInner<T = Record<string, any>> extends BaseComponent<T>
       this.attributeChange(name, oldValue, newValue);
       if (name === "form" && this.isConnected) this.bindContexts();
     }
-    this.syncNativeValue();
+    // 提示文案变化时复用已同步的原生约束结果。
+    if (name === "invalid-message") this.syncNativeValidity(undefined, this.nativeConstraints);
+    else this.syncNativeValue();
   }
   protected attributeChange(_name: string, _oldValue: string, _newValue: string): void {}
 
@@ -591,7 +596,73 @@ export default class FormInner<T = Record<string, any>> extends BaseComponent<T>
     return [this.getValue()];
   }
 
-  protected syncNativeValidity(manualAnchor?: HTMLElement): void {
+  private readNativeConstraints(anchor?: HTMLElement): NativeConstraints {
+    const flags: ValidityStateFlags = {};
+    let message = "";
+    const probe = this.ownerDocument.createElement("input");
+    const type =
+      this.getAttribute("type") ?? (anchor instanceof HTMLInputElement ? anchor.type : "text");
+    probe.type =
+      (this.constructor as typeof FormInner & { baseName?: string }).baseName === "input-number"
+        ? "number"
+        : ["checkbox", "radio", "file", "hidden", "submit", "button", "reset"].includes(type)
+          ? "text"
+          : type;
+    for (const attr of ["pattern", "min", "max", "step", "minlength", "maxlength"]) {
+      const value = this.getAttribute(attr);
+      if (value !== null) probe.setAttribute(attr, value);
+    }
+    for (const raw of this.nativeConstraintValues) {
+      probe.value = Array.isArray(raw) ? raw.join(",") : String(raw ?? "");
+      probe.required = this.contextRequired;
+      const names = [
+        "valueMissing",
+        "typeMismatch",
+        "patternMismatch",
+        "rangeUnderflow",
+        "rangeOverflow",
+        "stepMismatch",
+        "badInput",
+      ] as const;
+      for (const name of names) if (probe.validity[name]) flags[name] = true;
+      if (this.contextRequired && (raw === false || (Array.isArray(raw) && !raw.length)))
+        flags.valueMissing = true;
+      if (probe.required && this.nativeValueMissing !== undefined) {
+        if (this.nativeValueMissing) flags.valueMissing = true;
+        else delete flags.valueMissing;
+      }
+      const min = Number(this.getAttribute("minlength")),
+        max = Number(this.getAttribute("maxlength"));
+      if (
+        ["text", "search", "url", "tel", "email", "password"].includes(probe.type) &&
+        probe.value &&
+        this.hasAttribute("minlength") &&
+        min >= 0 &&
+        probe.value.length < min
+      )
+        flags.tooShort = true;
+      if (
+        ["text", "search", "url", "tel", "email", "password"].includes(probe.type) &&
+        this.hasAttribute("maxlength") &&
+        max >= 0 &&
+        probe.value.length > max
+      )
+        flags.tooLong = true;
+      message =
+        probe.validationMessage ||
+        (flags.tooShort ? "输入长度不足" : flags.tooLong ? "输入长度超出限制" : "");
+    }
+    if (this.nativeBadInput) {
+      flags.badInput = true;
+      message = "请输入有效值";
+    }
+    return { flags, message };
+  }
+
+  protected syncNativeValidity(
+    manualAnchor?: HTMLElement,
+    cachedConstraints?: NativeConstraints,
+  ): void {
     if (!this.internals || !this.ownerDocument) return;
     const anchor =
       this.root?.querySelector<HTMLElement>("input,textarea,select,button,[tabindex]") ?? undefined;
@@ -600,64 +671,9 @@ export default class FormInner<T = Record<string, any>> extends BaseComponent<T>
     const readOnly = readFormBooleanAttribute(this.getAttribute("readonly")) ?? false;
     const checksConstraints = !this.isDisabled() && !readOnly && !this.grouped;
     if (checksConstraints) {
-      const probe = this.ownerDocument.createElement("input");
-      const type =
-        this.getAttribute("type") ?? (anchor instanceof HTMLInputElement ? anchor.type : "text");
-      probe.type =
-        (this.constructor as typeof FormInner & { baseName?: string }).baseName === "input-number"
-          ? "number"
-          : ["checkbox", "radio", "file", "hidden", "submit", "button", "reset"].includes(type)
-            ? "text"
-            : type;
-      for (const attr of ["pattern", "min", "max", "step", "minlength", "maxlength"]) {
-        const value = this.getAttribute(attr);
-        if (value !== null) probe.setAttribute(attr, value);
-      }
-      for (const raw of this.nativeConstraintValues) {
-        probe.value = Array.isArray(raw) ? raw.join(",") : String(raw ?? "");
-        probe.required = this.contextRequired;
-        const names = [
-          "valueMissing",
-          "typeMismatch",
-          "patternMismatch",
-          "rangeUnderflow",
-          "rangeOverflow",
-          "stepMismatch",
-          "badInput",
-        ] as const;
-        for (const name of names) if (probe.validity[name]) flags[name] = true;
-        if (this.contextRequired && (raw === false || (Array.isArray(raw) && !raw.length)))
-          flags.valueMissing = true;
-        if (probe.required && this.nativeValueMissing !== undefined) {
-          if (this.nativeValueMissing) flags.valueMissing = true;
-          else delete flags.valueMissing;
-        }
-        const min = Number(this.getAttribute("minlength")),
-          max = Number(this.getAttribute("maxlength"));
-        if (
-          ["text", "search", "url", "tel", "email", "password"].includes(probe.type) &&
-          probe.value &&
-          this.hasAttribute("minlength") &&
-          min >= 0 &&
-          probe.value.length < min
-        )
-          flags.tooShort = true;
-        if (
-          ["text", "search", "url", "tel", "email", "password"].includes(probe.type) &&
-          this.hasAttribute("maxlength") &&
-          max >= 0 &&
-          probe.value.length > max
-        )
-          flags.tooLong = true;
-        message =
-          probe.validationMessage ||
-          (flags.tooShort ? "输入长度不足" : flags.tooLong ? "输入长度超出限制" : "");
-      }
-      if (this.nativeBadInput) {
-        flags.badInput = true;
-        message = "请输入有效值";
-      }
-      message = this.getAttribute("invalid-message")?.trim() || message;
+      this.nativeConstraints = cachedConstraints ?? this.readNativeConstraints(anchor);
+      Object.assign(flags, this.nativeConstraints.flags);
+      message = this.getAttribute("invalid-message")?.trim() || this.nativeConstraints.message;
       const submissionError = this.nativeSubmissionError;
       if (submissionError) {
         flags.customError = true;
@@ -666,6 +682,8 @@ export default class FormInner<T = Record<string, any>> extends BaseComponent<T>
       for (const flag of Object.keys(this.manualValidity) as (keyof ValidityStateFlags)[]) {
         if (this.manualValidity[flag]) flags[flag] = true;
       }
+    } else {
+      this.nativeConstraints = undefined;
     }
     const manualError = checksConstraints && Object.values(this.manualValidity).some(Boolean);
     if (manualError) message = this.manualMessage;

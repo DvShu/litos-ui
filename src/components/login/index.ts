@@ -20,6 +20,10 @@ export interface LoginAgreementClickDetail {
   type: "terms" | "privacy";
 }
 
+export interface LoginLocaleChangeDetail {
+  locale: "zh-CN" | "en";
+}
+
 export type LoginView = "login" | "forgot-password" | "register";
 export type LoginMethod = "email" | "phone";
 
@@ -62,6 +66,7 @@ export interface LoginEventMap {
   submit: CustomEvent<LoginSubmitDetail>;
   "send-code": CustomEvent<LoginSendCodeDetail>;
   "agreement-click": CustomEvent<LoginAgreementClickDetail>;
+  "locale-change": CustomEvent<LoginLocaleChangeDetail>;
 }
 
 type LoginMode = LoginMethod | LoginEmailCodePurpose;
@@ -129,6 +134,7 @@ const messages = {
     newPassword: "新密码",
     newConfirmation: "确认新密码",
     phone: "手机号",
+    language: "登录语言",
     dialCode: "国家或地区电话区号",
     code: "验证码",
     usernamePlaceholder: "请输入邮箱",
@@ -169,6 +175,7 @@ const messages = {
     newPassword: "New password",
     newConfirmation: "Confirm new password",
     phone: "Phone number",
+    language: "Sign-in language",
     dialCode: "Country or region calling code",
     code: "Verification code",
     usernamePlaceholder: "Enter your email",
@@ -247,6 +254,9 @@ interface LoginControls {
   form: Form;
   nativeForm: HTMLFormElement;
   fields: Record<FieldName, { item: HTMLElement; input: Input; label: HTMLElement }>;
+  languageSwitch: HTMLElement;
+  english: HTMLButtonElement;
+  chinese: HTMLButtonElement;
   dialCode: HTMLSelectElement;
   reveal: HTMLButtonElement;
   sendCode: Button;
@@ -635,7 +645,22 @@ export default class Login extends BaseComponent<LoginState> {
             { name: "brand" },
             $$("img", { class: "logo", part: "logo", alt: "", hidden: true }),
           ),
-          $$("div", { class: "language" }, $$("slot", { name: "language" })),
+          $$(
+            "div",
+            { class: "language" },
+            $$(
+              "slot",
+              { name: "language" },
+              $$("div", { class: "language-switch", part: "language-switch", role: "group" }, [
+                $$("button", { type: "button", lang: "en" }, $$("span", { textContent: "EN" })),
+                $$(
+                  "button",
+                  { type: "button", lang: "zh-CN" },
+                  $$("span", { textContent: "中文" }),
+                ),
+              ]),
+            ),
+          ),
         ]),
         $$(
           "form",
@@ -712,6 +737,9 @@ export default class Login extends BaseComponent<LoginState> {
       form: root.querySelector<Form>("l-form")!,
       nativeForm: root.querySelector("form")!,
       fields,
+      languageSwitch: root.querySelector<HTMLElement>(".language-switch")!,
+      english: root.querySelector<HTMLButtonElement>('.language-switch button[lang="en"]')!,
+      chinese: root.querySelector<HTMLButtonElement>('.language-switch button[lang="zh-CN"]')!,
       dialCode: root.querySelector<HTMLSelectElement>(".dial-code")!,
       reveal: root.querySelector<HTMLButtonElement>(".reveal")!,
       sendCode: root.querySelector<Button>(".send-code")!,
@@ -886,6 +914,10 @@ export default class Login extends BaseComponent<LoginState> {
     if (localeChanged) {
       const lang = locale === "en" ? "en" : "zh-CN";
       if (controls.nativeForm.lang !== lang) controls.nativeForm.lang = lang;
+      controls.languageSwitch.lang = lang;
+      controls.languageSwitch.setAttribute("aria-label", text.language);
+      controls.english.setAttribute("aria-pressed", String(locale === "en"));
+      controls.chinese.setAttribute("aria-pressed", String(locale === "zh"));
       for (const name of ["username", "phone", "code"] as const) {
         const { label, input } = controls.fields[name];
         setText(label, text[name]);
@@ -1139,7 +1171,12 @@ export default class Login extends BaseComponent<LoginState> {
     if (submit.disabled !== locked) submit.disabled = locked;
     const codeDisabled = locked || this.mode === "email";
     if (sendCode.disabled !== codeDisabled) sendCode.disabled = codeDisabled;
-    for (const button of [controls.emailMethod, controls.phoneMethod])
+    for (const button of [
+      controls.english,
+      controls.chinese,
+      controls.emailMethod,
+      controls.phoneMethod,
+    ])
       button.disabled = this.disabled;
     for (const link of [controls.forgot, controls.register, controls.back]) {
       if (this.disabled) {
@@ -1195,7 +1232,8 @@ export default class Login extends BaseComponent<LoginState> {
     const middleClick = event.type === "auxclick";
     if (!controls || (middleClick && (!("button" in event) || event.button !== 1))) return;
 
-    const { reveal, sendCode, emailMethod, phoneMethod, forgot, register, back } = controls;
+    const { reveal, sendCode, emailMethod, phoneMethod, forgot, register, back, english, chinese } =
+      controls;
     // 通过事件路径识别内部控件，兼容图标和嵌套 Shadow DOM，也避免误处理插槽内容。
     const control = event
       .composedPath()
@@ -1205,6 +1243,8 @@ export default class Login extends BaseComponent<LoginState> {
           target === sendCode ||
           target === emailMethod ||
           target === phoneMethod ||
+          target === english ||
+          target === chinese ||
           target === forgot ||
           target === register ||
           target === back,
@@ -1230,6 +1270,12 @@ export default class Login extends BaseComponent<LoginState> {
       this.togglePassword(controls);
     } else if (control === sendCode) {
       this.sendVerificationCode(controls);
+    } else if (control === english || control === chinese) {
+      const locale = control === english ? "en" : "zh";
+      if (locale === this._state.locale) return;
+      const detail: LoginLocaleChangeDetail = { locale: locale === "en" ? "en" : "zh-CN" };
+      this.setAttribute("locale", detail.locale);
+      this.emit("locale-change", { detail });
     } else {
       this.loginMethod = control === emailMethod ? "email" : "phone";
     }

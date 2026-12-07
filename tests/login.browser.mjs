@@ -115,7 +115,8 @@ function verifyInitialRender() {
     "the initial heading is rendered as text and the labels use the initial locale",
     initialHeading.textContent === markup &&
       !shadow.querySelector("[data-login-heading-probe]") &&
-      shadow.querySelector('label[for="login-password"]').textContent === "Password",
+      shadow.querySelector('label[for="login-password"]').textContent === "Password" &&
+      shadow.querySelector('[part="language-switch"] button[aria-pressed="true"]').lang === "en",
   );
   check(
     "an initial description renders below the heading",
@@ -608,8 +609,7 @@ async function verifyImageLayout() {
     "the wide layout keeps the two-to-three panel ratio and default minimum height",
     Math.abs(panel.getBoundingClientRect().width * 1.5 - visual().getBoundingClientRect().width) <
       1 &&
-      login.getBoundingClientRect().height >=
-        30 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+      login.getBoundingClientRect().height >= 30 * parseFloat(getComputedStyle(login).fontSize),
   );
   login.toggleAttribute("reverse", true);
   await settle();
@@ -651,16 +651,18 @@ async function verifyImageLayout() {
   brand.textContent = "LitosUI";
   login.append(brand);
   const brandSlot = () => root().querySelector('slot[name="brand"]');
+  const defaultLanguage = () => root().querySelector('[part="language-switch"]');
   const brandIsAboveForm = () => {
     const branding = brand.getBoundingClientRect();
+    const language = defaultLanguage().getBoundingClientRect();
     const heading = root().querySelector('[part="heading"]').getBoundingClientRect();
     const panel = form().parentElement.getBoundingClientRect();
     const padding = Number.parseFloat(getComputedStyle(form()).paddingBlockStart);
     return (
       brandSlot().assignedElements()[0] === brand &&
-      Math.abs(branding.top - panel.top - padding) < 1 &&
+      Math.abs(Math.min(branding.top, language.top) - panel.top - padding) < 1 &&
       Math.abs(branding.left - heading.left) < 1 &&
-      branding.bottom <= form().getBoundingClientRect().top
+      Math.max(branding.bottom, language.bottom) <= form().getBoundingClientRect().top
     );
   };
   await settle();
@@ -679,14 +681,22 @@ async function verifyImageLayout() {
   );
   check("the logo stays at the top above the form on narrow containers", brandIsAboveForm());
 
-  const breakpoint = 38 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  login.style.fontSize = "20px";
+  check(
+    "the form, input text, and dial code scale with the Login font size",
+    getComputedStyle(form()).maxInlineSize === "520px" &&
+      getComputedStyle(password()).fontSize === "20px" &&
+      getComputedStyle(root().querySelector(".dial-code")).minBlockSize === "55px",
+  );
+  const breakpoint = 38 * parseFloat(getComputedStyle(login).fontSize);
   boundary.style.inlineSize = `${breakpoint - 1}px`;
   await settle();
-  check("the image remains hidden just below 38rem", !visual().checkVisibility());
+  check("the image remains hidden just below 38em", !visual().checkVisibility());
   boundary.style.inlineSize = `${breakpoint}px`;
   await settle();
-  check("the image appears at 38rem of outer component width", visual().checkVisibility());
+  check("the image appears at 38em of outer component width", visual().checkVisibility());
 
+  login.style.removeProperty("font-size");
   boundary.style.inlineSize = "700px";
   await settle();
   check(
@@ -695,6 +705,37 @@ async function verifyImageLayout() {
       visual().checkVisibility() &&
       visual().getBoundingClientRect().left >= form().getBoundingClientRect().right &&
       fieldsMatch(credentials),
+  );
+
+  const languageSwitch = defaultLanguage();
+  const english = languageSwitch.querySelector('[lang="en"]');
+  const chinese = languageSwitch.querySelector('[lang="zh-CN"]');
+  const localeChanges = [];
+  const events = new AbortController();
+  boundary.addEventListener("locale-change", (event) => localeChanges.push(event.detail.locale), {
+    signal: events.signal,
+  });
+  check(
+    "the default language switch is visible with Chinese selected",
+    languageSwitch.checkVisibility() && chinese.getAttribute("aria-pressed") === "true",
+  );
+  english.click();
+  await settle();
+  check(
+    "the built-in switch updates the locale, keeps the entered values, and emits locale-change",
+    login.getAttribute("locale") === "en" &&
+      english.getAttribute("aria-pressed") === "true" &&
+      root().querySelector("h2").textContent === "Sign in" &&
+      fieldsMatch(credentials) &&
+      JSON.stringify(localeChanges) === '["en"]',
+  );
+  english.click();
+  chinese.click();
+  await settle();
+  check(
+    "switching back emits once, and selecting the current language emits nothing",
+    chinese.getAttribute("aria-pressed") === "true" &&
+      JSON.stringify(localeChanges) === '["en","zh-CN"]',
   );
 
   const language = document.createElement("button");
@@ -708,8 +749,9 @@ async function verifyImageLayout() {
   const formRect = form().getBoundingClientRect();
   const formPadding = Number.parseFloat(getComputedStyle(form()).paddingInlineEnd);
   check(
-    "the language slot is placed to the right of the logo and above the form",
+    "custom language content replaces the default switch to the right of the logo",
     languageSlot.assignedElements()[0] === language &&
+      !languageSwitch.checkVisibility() &&
       languageRect.left > brand.getBoundingClientRect().right &&
       languageRect.bottom <= formRect.top &&
       Math.abs(languageRect.right - formRect.right + formPadding) < 1,
@@ -729,6 +771,13 @@ async function verifyImageLayout() {
     languageSlot.assignedElements()[0] === replacement,
   );
   replacement.remove();
+  check(
+    "removing the custom control restores the default switch with the current locale",
+    languageSwitch.checkVisibility() &&
+      english.getAttribute("aria-pressed") === "true" &&
+      localeChanges.length === 2,
+  );
+  events.abort();
   login.removeAttribute("locale");
 
   login.setAttribute("image-src", "data:image/png;base64,AAAA");
@@ -756,7 +805,10 @@ async function verifyImageLayout() {
   );
   brand.remove();
   await settle();
-  check("an empty brand slot uses no vertical space", brandSlot().parentElement.offsetHeight === 0);
+  check(
+    "without a logo the remounted login keeps its language switch visible",
+    !root().querySelector('[part="logo"]').checkVisibility() && defaultLanguage().checkVisibility(),
+  );
 }
 
 async function verifyLogoSource() {
@@ -1163,11 +1215,23 @@ async function verifyLoginModes() {
       phoneField.validationMessage === "请输入正确的手机号" &&
       fieldError(phoneField) === "请输入正确的手机号",
   );
-  login.setAttribute("locale", "en");
-  await settle();
+  const createElement = document.createElement;
+  const inputsCreatedDuringLocaleChange = [];
+  document.createElement = function (...args) {
+    const element = createElement.apply(this, args);
+    if (element instanceof HTMLInputElement) inputsCreatedDuringLocaleChange.push(element);
+    return element;
+  };
+  try {
+    login.setAttribute("locale", "en");
+    await settle();
+  } finally {
+    document.createElement = createElement;
+  }
   check(
-    "changing locale updates an already visible validation message",
-    fieldError(phoneField) === "Enter a valid phone number.",
+    "changing locale translates the visible phone error without rerunning native constraints",
+    fieldError(phoneField) === "Enter a valid phone number." &&
+      !inputsCreatedDuringLocaleChange.some((input) => input.type === "tel"),
   );
   login.removeAttribute("locale");
   await settle();
@@ -1434,6 +1498,24 @@ async function verifyDialCodes() {
       [...dialCode.options].map((option) => option.value).join() ===
         expected.map(([prefix]) => prefix).join() &&
       dialCode.assignedSlot?.name === "prefix",
+  );
+  const previousWidth = boundary.style.inlineSize;
+  const previousFontSize = login.style.fontSize;
+  boundary.style.inlineSize = "320px";
+  login.style.fontSize = "20px";
+  const prefixArea = dialCode.assignedSlot.parentElement;
+  const displayedWidth = dialCode.getBoundingClientRect().width;
+  const numberWidth = phone.getBoundingClientRect().width;
+  prefixArea.style.setProperty("max-inline-size", "none", "important");
+  dialCode.style.setProperty("max-inline-size", "none", "important");
+  const naturalWidth = dialCode.getBoundingClientRect().width;
+  prefixArea.style.removeProperty("max-inline-size");
+  dialCode.style.removeProperty("max-inline-size");
+  boundary.style.inlineSize = previousWidth;
+  login.style.fontSize = previousFontSize;
+  check(
+    "the full Chinese dial code and its arrow fit at a larger font size on narrow layouts",
+    displayedWidth >= naturalWidth && numberWidth >= 60,
   );
   for (const [prefix, localNumber, nationalNumber = localNumber] of expected) {
     const codes = codeEvents.length;

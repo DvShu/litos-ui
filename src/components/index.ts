@@ -95,6 +95,7 @@ export type {
   LoginEmailCodeRequest,
   LoginEmailCredentials,
   LoginEventMap,
+  LoginLocaleChangeDetail,
   LoginMethod,
   LoginPhoneCodeRequest,
   LoginPhoneCredentials,

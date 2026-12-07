@@ -202,6 +202,6 @@ onBeforeUnmount(() => {
 }
 
 .login-demo-frame[data-preview-mode] :deep(l-login) {
-  --l-login-min-height: max(30rem, calc(100dvh - 8rem));
+  --l-login-min-height: max(30em, calc(100dvh - 8rem));
 }
 </style>

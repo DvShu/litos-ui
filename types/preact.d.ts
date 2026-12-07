@@ -98,6 +98,7 @@ interface LoginProps extends HTMLAttributes<HTMLElement> {
   "terms-url"?: string;
   "privacy-url"?: string;
   "onagreement-click"?: (event: LoginEventMap["agreement-click"]) => void;
+  "onlocale-change"?: (event: LoginEventMap["locale-change"]) => void;
   onsubmit?: (event: LoginEventMap["submit"]) => void;
   "onsend-code"?: (event: LoginEventMap["send-code"]) => void;
 }

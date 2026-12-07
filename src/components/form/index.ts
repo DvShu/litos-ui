@@ -218,12 +218,17 @@ export default class Form extends BaseComponent<FormState> {
       this.nativeOwner.refreshPending();
       return { form: this.nativeOwner.form, ownsForm: this.nativeOwner.ownsForm };
     },
-    (autocomplete) =>
-      this.fieldContext.updateConfiguration({
-        innerBlock: this._state.innerBlock,
-        disabled: this._state.disabled,
-        autocomplete,
-      }),
+    (autocomplete) => {
+      const { innerBlock, disabled } = this._state;
+      const previous = this.fieldContext.getSnapshot();
+      if (
+        previous.innerBlock === innerBlock &&
+        previous.disabled === disabled &&
+        previous.autocomplete === autocomplete
+      )
+        return;
+      this.fieldContext.updateConfiguration({ innerBlock, disabled, autocomplete });
+    },
   );
   private readonly locallyClearedFields = new Set<FormContextField>();
   private disposeContext?: () => void;
