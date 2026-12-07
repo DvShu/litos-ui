@@ -47,7 +47,7 @@ regist([
 
 传入 `description="Sign in with your work account."` 可在标题下显示说明。
 
-演示邮箱为 `demo@example.com`，密码为 `demo123`。手机登录使用 `+12025550142`。手机和邮箱演示的验证码均为 `123456`，发码、重置密码和注册均为模拟操作。
+演示邮箱为 `demo@example.com`，密码为 `demo1234`。手机登录使用 `+12025550142`。手机和邮箱演示的验证码均为 `123456`，发码、重置密码和注册均为模拟操作。
 
 <LoginDemoFullscreen label="Login demo" enter-label="Fullscreen" exit-label="Exit fullscreen">
 
@@ -180,7 +180,7 @@ Add `sync-history` to restore the form from the URL’s `view` query parameter. 
 
 ## 自定义错误提示
 
-用 `error-text` 设置提交失败时显示的文案。输入 `demo@example.com` 和任意非空密码，再点击登录查看提示。
+用 `error-text` 设置提交失败时显示的文案。输入 `demo@example.com` 和任意 8～30 个字符的密码，再点击登录查看提示。
 
 ```html
   <l-login id="login-with-error" locale="en" show-method-switch="false"></l-login>

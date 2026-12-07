@@ -8740,7 +8740,7 @@ SSR 应用在客户端导入。浏览器需支持 `ElementInternals`，iOS 和 i
 
 放入 `<l-login></l-login>` 即可显示登录表单。用 `logo-src` 设置 Logo，用 `image-src` 添加插图。
 
-邮箱演示使用 `demo@example.com` 和密码 `demo123`。手机演示请选择美国 `+1` 并输入 `2025550142`，验证码为 `123456`。
+邮箱演示使用 `demo@example.com` 和密码 `demo1234`。手机演示请选择美国 `+1` 并输入 `2025550142`，验证码为 `123456`。点击「获取验证码」后可体验 60 秒倒计时。
 
 <LoginDemoFullscreen label="登录演示" enter-label="全屏" exit-label="退出全屏">
 
@@ -8889,7 +8889,7 @@ login.querySelector('select[slot="language"]').addEventListener("change", (event
 
 ## 自定义错误提示
 
-通过 `error-text` 显示服务端请求失败后的提示。输入 `demo@example.com` 和任意非空密码，再提交体验。
+通过 `error-text` 显示服务端请求失败后的提示。输入 `demo@example.com` 和任意 8～30 个字符的密码，再提交体验。
 
 ```html
   <l-login id="login-with-error" show-method-switch="false"></l-login>
@@ -8958,7 +8958,7 @@ login.querySelector('select[slot="language"]').addEventListener("change", (event
 | 名称 | 说明 |
 | --- | --- |
 | `submit` | 表单校验通过后触发，`detail` 为 `LoginSubmitDetail`，从 `action` 和 `params` 获取业务参数。 |
-| `send-code` | 点击获取验证码且联系方式有效时触发，`detail` 为 `LoginSendCodeDetail`，`params` 为 `{ phone, dialCode? }` 或 `{ email, purpose }`。 |
+| `send-code` | 点击获取验证码且联系方式有效时触发，并开始 60 秒倒计时。`detail` 为 `LoginSendCodeDetail`，`params` 为 `{ phone, dialCode? }` 或 `{ email, purpose }`。 |
 | `agreement-click` | 点击未配置有效地址的协议入口时触发。`detail` 为 `LoginAgreementClickDetail`，其中 `type` 是 `terms` 或 `privacy`。 |
 | `locale-change` | 用户通过内置切换器更改语言时触发。`detail` 为 `LoginLocaleChangeDetail`，其中 `locale` 是 `zh-CN` 或 `en`。 |
 
@@ -8973,12 +8973,14 @@ login.querySelector('select[slot="language"]').addEventListener("change", (event
 | `register` | 注册 | `{ email, code, password }` |
 | `reset-password` | 重置密码 | `{ email, code, password }`，其中 `password` 是新密码。 |
 
-验证码为 6 位数字，以字符串提交并保留前导零。确认密码仅用于表单校验。
+密码要求 8～30 个字符，确认密码只校验两次输入是否一致。验证码为 6 位数字，以字符串提交并保留前导零。
 
 #### 发码参数
 
 * 邮箱验证码通过 `purpose` 区分 `forgot-password` 和 `register`。
 * 手机本地号码通过 `phone` 发送，区号通过 `dialCode` 单独发送。直接输入带 `+` 的完整号码时，仅发送 `phone`。马来西亚本地号码会去掉开头的 `0`。手机登录也使用此号码格式。
+
+倒计时期间可以填入并提交验证码。切换表单或重置输入时，倒计时继续计时。
 
 ### 方法
 
