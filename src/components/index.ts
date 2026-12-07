@@ -91,10 +91,12 @@ export { default as Login } from "./login";
 export type {
   LoginAgreementClickDetail,
   LoginCredentials,
+  LoginDialCodeOption,
   LoginEmailCodeRequest,
   LoginEmailCredentials,
   LoginEventMap,
   LoginMethod,
+  LoginPhoneCodeRequest,
   LoginPhoneCredentials,
   LoginRegistration,
   LoginSendCodeDetail,

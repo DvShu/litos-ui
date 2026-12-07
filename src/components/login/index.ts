@@ -23,8 +23,17 @@ export interface LoginAgreementClickDetail {
 export type LoginView = "login" | "forgot-password" | "register";
 export type LoginMethod = "email" | "phone";
 
-export interface LoginPhoneCredentials {
+export interface LoginDialCodeOption {
+  dialCode: string;
+  label?: string;
+}
+
+export interface LoginPhoneCodeRequest {
   phone: string;
+  dialCode?: string;
+}
+
+export interface LoginPhoneCredentials extends LoginPhoneCodeRequest {
   code: string;
 }
 
@@ -47,7 +56,7 @@ export type LoginSubmitDetail =
   | { action: "register"; params: LoginRegistration }
   | { action: "reset-password"; params: LoginEmailCredentials };
 
-export type LoginSendCodeDetail = { params: { phone: string } | LoginEmailCodeRequest };
+export type LoginSendCodeDetail = { params: LoginPhoneCodeRequest | LoginEmailCodeRequest };
 
 export interface LoginEventMap {
   submit: CustomEvent<LoginSubmitDetail>;
@@ -57,10 +66,54 @@ export interface LoginEventMap {
 
 type LoginMode = LoginMethod | LoginEmailCodePurpose;
 
+const phoneRegions = [
+  { dialCode: "+86", zh: "中国大陆", en: "CN" },
+  { dialCode: "+852", zh: "香港", en: "HK" },
+  { dialCode: "+60", zh: "大马", en: "MY" },
+  { dialCode: "+65", zh: "新加坡", en: "SG" },
+  { dialCode: "+1", zh: "美国", en: "US" },
+] as const;
+
+function readDialCode(value: unknown) {
+  if (typeof value !== "string") return undefined;
+  const digits = /^\+?([1-9][0-9]{0,2})$/.exec(value.trim())?.[1];
+  return digits ? `+${digits}` : undefined;
+}
+
+function normalizeDialCodeOptions(value: unknown): LoginDialCodeOption[] {
+  if (!Array.isArray(value)) return [];
+  const options = new Map<string, LoginDialCodeOption>();
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const dialCode = readDialCode(item.dialCode);
+    if (!dialCode || options.has(dialCode)) continue;
+    const label = typeof item.label === "string" ? item.label.trim() : "";
+    options.set(dialCode, label ? { dialCode, label } : { dialCode });
+  }
+  return [...options.values()];
+}
+
+function phonePattern(dialCode: string) {
+  // 国际号码最多 15 位数字，马来西亚本地号码可以带国内冠码 0。
+  const trunkPrefix = dialCode === "+60" ? "0?" : "";
+  return `\\+[1-9][0-9]{5,14}|${trunkPrefix}[1-9][0-9]{5,${15 - dialCode.length}}`;
+}
+
+function phoneRequestParams(value: string, dialCode: string): LoginPhoneCodeRequest {
+  if (value.startsWith("+")) return { phone: value };
+  const phone = dialCode === "+60" ? value.replace(/^0/, "") : value;
+  return { phone, dialCode };
+}
+
 const fieldOptions = {
   username: { type: "email", inputmode: "email", enterkeyhint: "next" },
-  phone: { type: "tel", inputmode: "tel", enterkeyhint: "next", pattern: "\\+?[0-9]{6,15}" },
-  code: { type: "text", inputmode: "numeric", enterkeyhint: "go", pattern: "[0-9]+" },
+  phone: {
+    type: "tel",
+    inputmode: "tel",
+    enterkeyhint: "next",
+    pattern: phonePattern(phoneRegions[0].dialCode),
+  },
+  code: { type: "text", inputmode: "numeric", enterkeyhint: "go", pattern: "[0-9]{6}" },
   password: { type: "password", enterkeyhint: "go" },
   confirmation: { type: "password", enterkeyhint: "go" },
 };
@@ -76,6 +129,7 @@ const messages = {
     newPassword: "新密码",
     newConfirmation: "确认新密码",
     phone: "手机号",
+    dialCode: "国家或地区电话区号",
     code: "验证码",
     usernamePlaceholder: "请输入邮箱",
     passwordPlaceholder: "请输入密码",
@@ -83,7 +137,10 @@ const messages = {
     newPasswordPlaceholder: "请输入新密码",
     newConfirmationPlaceholder: "请再次输入新密码",
     phonePlaceholder: "请输入手机号",
-    codePlaceholder: "请输入验证码",
+    codePlaceholder: "请输入 6 位验证码",
+    usernameInvalid: "请输入正确的邮箱地址",
+    phoneInvalid: "请输入正确的手机号",
+    codeInvalid: "请输入正确的验证码",
     reveal: "显示密码",
     submit: "登录",
     methodLabel: "登录方式",
@@ -112,6 +169,7 @@ const messages = {
     newPassword: "New password",
     newConfirmation: "Confirm new password",
     phone: "Phone number",
+    dialCode: "Country or region calling code",
     code: "Verification code",
     usernamePlaceholder: "Enter your email",
     passwordPlaceholder: "Enter your password",
@@ -119,7 +177,10 @@ const messages = {
     newPasswordPlaceholder: "Enter your new password",
     newConfirmationPlaceholder: "Enter your new password again",
     phonePlaceholder: "Enter your phone number",
-    codePlaceholder: "Enter the verification code",
+    codePlaceholder: "Enter the 6-digit code",
+    usernameInvalid: "Enter a valid email address.",
+    phoneInvalid: "Enter a valid phone number.",
+    codeInvalid: "Enter a valid verification code.",
     reveal: "Show password",
     submit: "Sign in",
     methodLabel: "Sign-in method",
@@ -146,7 +207,12 @@ interface LoginState {
   view: LoginView;
   syncHistory: boolean;
   loginMethod: LoginMethod;
+  defaultDialCode: string;
+  allowDialCodeSelect: boolean;
+  dialCodeOptions: LoginDialCodeOption[];
   showMethodSwitch: boolean;
+  showRegisterLink: boolean;
+  showForgotPasswordLink: boolean;
   showImage: boolean;
   heading: string;
   description: string;
@@ -181,6 +247,7 @@ interface LoginControls {
   form: Form;
   nativeForm: HTMLFormElement;
   fields: Record<FieldName, { item: HTMLElement; input: Input; label: HTMLElement }>;
+  dialCode: HTMLSelectElement;
   reveal: HTMLButtonElement;
   sendCode: Button;
   submit: Button;
@@ -255,7 +322,12 @@ export default class Login extends BaseComponent<LoginState> {
     view: "login",
     syncHistory: false,
     loginMethod: "email",
+    defaultDialCode: phoneRegions[0].dialCode,
+    allowDialCodeSelect: true,
+    dialCodeOptions: [],
     showMethodSwitch: true,
+    showRegisterLink: true,
+    showForgotPasswordLink: true,
     showImage: true,
     heading: "",
     description: "",
@@ -286,7 +358,11 @@ export default class Login extends BaseComponent<LoginState> {
       "view",
       "sync-history",
       "login-method",
+      "default-dial-code",
+      "allow-dial-code-select",
       "show-method-switch",
+      "allow-register",
+      "allow-forgot-password",
       "show-image",
       "heading",
       "description",
@@ -318,8 +394,22 @@ export default class Login extends BaseComponent<LoginState> {
       case "login-method":
         this._state.loginMethod = value === "phone" ? "phone" : "email";
         break;
+      case "default-dial-code":
+        this._state.defaultDialCode = readDialCode(value) ?? phoneRegions[0].dialCode;
+        if (this.controls) this.updateDialCodeOptions(this.controls, false);
+        break;
+      case "allow-dial-code-select":
+        this._state.allowDialCodeSelect = readFormBooleanAttribute(value) ?? true;
+        if (this.controls) this.updateDialCodeOptions(this.controls);
+        break;
       case "show-method-switch":
         this._state.showMethodSwitch = readFormBooleanAttribute(value) ?? true;
+        break;
+      case "allow-register":
+        this._state.showRegisterLink = readFormBooleanAttribute(value) ?? true;
+        break;
+      case "allow-forgot-password":
+        this._state.showForgotPasswordLink = readFormBooleanAttribute(value) ?? true;
         break;
       case "show-image":
         this._state.showImage = readFormBooleanAttribute(value) ?? true;
@@ -407,6 +497,35 @@ export default class Login extends BaseComponent<LoginState> {
     this.setAttribute("login-method", value);
   }
 
+  get defaultDialCode(): string {
+    return this.resolveDefaultDialCode(this.dialCodeOptions);
+  }
+
+  set defaultDialCode(value: string | null | undefined) {
+    const dialCode = readDialCode(value);
+    if (dialCode) this.setAttribute("default-dial-code", dialCode);
+    else this.removeAttribute("default-dial-code");
+  }
+
+  get allowDialCodeSelect(): boolean {
+    return this._state.allowDialCodeSelect;
+  }
+
+  set allowDialCodeSelect(value: boolean) {
+    this.setAttribute("allow-dial-code-select", String(value));
+  }
+
+  get dialCodeOptions(): readonly LoginDialCodeOption[] {
+    const { locale, dialCodeOptions } = this._state;
+    if (dialCodeOptions.length) return dialCodeOptions.map((option) => ({ ...option }));
+    return phoneRegions.map((region) => ({ dialCode: region.dialCode, label: region[locale] }));
+  }
+
+  set dialCodeOptions(value: readonly LoginDialCodeOption[] | null | undefined) {
+    this._state.dialCodeOptions = normalizeDialCodeOptions(value);
+    if (this.controls) this.updateDialCodeOptions(this.controls);
+  }
+
   get disabled(): boolean {
     return this._state.disabled;
   }
@@ -426,7 +545,16 @@ export default class Login extends BaseComponent<LoginState> {
 
   render_v2() {
     // 重放升级前的实例属性，让 setter 在首次渲染前同步初始状态。
-    for (const name of ["view", "syncHistory", "loginMethod", "disabled", "loading"] as const) {
+    for (const name of [
+      "view",
+      "syncHistory",
+      "loginMethod",
+      "defaultDialCode",
+      "allowDialCodeSelect",
+      "dialCodeOptions",
+      "disabled",
+      "loading",
+    ] as const) {
       if (!Object.hasOwn(this, name)) continue;
       const value = this[name];
       Reflect.deleteProperty(this, name);
@@ -530,6 +658,10 @@ export default class Login extends BaseComponent<LoginState> {
   private renderField(name: FieldName, suffix?: HTMLElement) {
     const id = `login-${name}`;
     if (suffix) suffix.slot = "suffix";
+    const prefix =
+      name === "phone"
+        ? $$("select", { class: "dial-code", name: "dial-code", slot: "prefix", part: "dial-code" })
+        : undefined;
     return $$(
       "l-form-item",
       { prop: name },
@@ -547,7 +679,7 @@ export default class Login extends BaseComponent<LoginState> {
             spellcheck: "false",
             required: true,
           },
-          suffix,
+          prefix ?? suffix,
         ),
       ]),
     );
@@ -580,6 +712,7 @@ export default class Login extends BaseComponent<LoginState> {
       form: root.querySelector<Form>("l-form")!,
       nativeForm: root.querySelector("form")!,
       fields,
+      dialCode: root.querySelector<HTMLSelectElement>(".dial-code")!,
       reveal: root.querySelector<HTMLButtonElement>(".reveal")!,
       sendCode: root.querySelector<Button>(".send-code")!,
       submit: root.querySelector<Button>(".submit")!,
@@ -615,6 +748,7 @@ export default class Login extends BaseComponent<LoginState> {
     this.controls = this.findControls(this.root);
     this.updateHistoryListener();
     for (const { input } of Object.values(this.controls.fields)) this.keepChangeLocal(input);
+    this.controls.dialCode.addEventListener("change", this.onDialCodeChange);
     const { checkbox, terms, privacy } = this.controls.agreements;
     this.keepChangeLocal(checkbox);
     checkbox.addEventListener("invalid", this.onAgreementInvalid);
@@ -647,6 +781,7 @@ export default class Login extends BaseComponent<LoginState> {
     this.root.removeEventListener("click", this.onControlClick);
     this.root.removeEventListener("auxclick", this.onControlClick);
     if (controls) {
+      controls.dialCode.removeEventListener("change", this.onDialCodeChange);
       const { checkbox, terms, privacy } = controls.agreements;
       checkbox.removeEventListener("invalid", this.onAgreementInvalid);
       checkbox.removeEventListener("change", this.onAgreementChange);
@@ -734,6 +869,8 @@ export default class Login extends BaseComponent<LoginState> {
     controls?.fields.confirmation.input.setValidity();
     controls?.form.reset();
     if (controls) {
+      controls.dialCode.value = this.defaultDialCode;
+      this.updatePhoneForDialCode(controls, false);
       this.updatePasswordVisibility(controls);
       this.updateAgreementError(controls.agreements);
     }
@@ -753,9 +890,12 @@ export default class Login extends BaseComponent<LoginState> {
         const { label, input } = controls.fields[name];
         setText(label, text[name]);
         input.setAttribute("placeholder", text[`${name}Placeholder`]);
+        input.setAttribute("invalid-message", text[`${name}Invalid`]);
       }
       controls.reveal.setAttribute("aria-label", text.reveal);
       controls.methodSwitch.setAttribute("aria-label", text.methodLabel);
+      controls.dialCode.setAttribute("aria-label", text.dialCode);
+      this.updateDialCodeOptions(controls);
       setText(controls.emailMethodLabel, text.emailMethod);
       setText(controls.phoneMethodLabel, text.phoneMethod);
       setText(controls.forgot, text.forgot);
@@ -765,16 +905,18 @@ export default class Login extends BaseComponent<LoginState> {
     if (localeChanged || changed.has("view")) {
       const recovering = this.view === "forgot-password";
       const { password, confirmation } = controls.fields;
+      const passwordPlaceholder = recovering
+        ? text.newPasswordPlaceholder
+        : text.passwordPlaceholder;
+      const confirmationPlaceholder = recovering
+        ? text.newConfirmationPlaceholder
+        : text.confirmationPlaceholder;
       setText(password.label, recovering ? text.newPassword : text.password);
-      password.input.setAttribute(
-        "placeholder",
-        recovering ? text.newPasswordPlaceholder : text.passwordPlaceholder,
-      );
+      password.input.setAttribute("placeholder", passwordPlaceholder);
+      password.input.setAttribute("invalid-message", passwordPlaceholder);
       setText(confirmation.label, recovering ? text.newConfirmation : text.confirmation);
-      confirmation.input.setAttribute(
-        "placeholder",
-        recovering ? text.newConfirmationPlaceholder : text.confirmationPlaceholder,
-      );
+      confirmation.input.setAttribute("placeholder", confirmationPlaceholder);
+      confirmation.input.setAttribute("invalid-message", confirmationPlaceholder);
       if (localeChanged && this.controls && confirmation.input.validity.customError)
         confirmation.input.setValidity({ customError: true }, text.passwordMismatch);
     }
@@ -783,6 +925,8 @@ export default class Login extends BaseComponent<LoginState> {
     else if (localeChanged || changed.has("loading-text")) this.updateSubmitText(controls);
     if (changed.has("view") || changed.has("show-method-switch"))
       controls.methodSwitch.hidden = this.view !== "login" || !this._state.showMethodSwitch;
+    if (!viewChanged && (changed.has("allow-register") || changed.has("allow-forgot-password")))
+      this.updateViewActions(controls);
     if (localeChanged || viewChanged || changed.has("heading")) {
       const defaultHeading =
         this.view === "register"
@@ -859,12 +1003,24 @@ export default class Login extends BaseComponent<LoginState> {
     controls.fields.password.input.setAttribute("enterkeyhint", confirmPassword ? "next" : "go");
     controls.emailMethod.setAttribute("aria-pressed", String(this.loginMethod === "email"));
     controls.phoneMethod.setAttribute("aria-pressed", String(this.loginMethod === "phone"));
-    controls.actions.hidden = phoneLogin;
-    controls.forgot.hidden = mode !== "email";
-    controls.register.hidden = mode !== "email";
-    controls.back.hidden = this.view === "login";
+    this.updateViewActions(controls);
     this.updatePasswordVisibility(controls);
     this.updateLoading(controls);
+  }
+
+  private isViewLinkVisible(view: LoginView): boolean {
+    if (view === "login") return this.view !== "login";
+    const { showRegisterLink, showForgotPasswordLink } = this._state;
+    return (
+      this.mode === "email" && (view === "register" ? showRegisterLink : showForgotPasswordLink)
+    );
+  }
+
+  private updateViewActions({ actions, forgot, register, back }: LoginControls) {
+    forgot.hidden = !this.isViewLinkVisible("forgot-password");
+    register.hidden = !this.isViewLinkVisible("register");
+    back.hidden = !this.isViewLinkVisible("login");
+    actions.hidden = forgot.hidden && register.hidden && back.hidden;
   }
 
   private updateAgreements(controls: AgreementControls) {
@@ -978,6 +1134,7 @@ export default class Login extends BaseComponent<LoginState> {
   private updateDisabledControls(controls: LoginControls) {
     const { reveal, submit, sendCode } = controls;
     const locked = this.disabled || this.loading;
+    controls.dialCode.disabled = this.dialCodeDisabled;
     if (reveal.disabled !== locked) reveal.disabled = locked;
     if (submit.disabled !== locked) submit.disabled = locked;
     const codeDisabled = locked || this.mode === "email";
@@ -1065,6 +1222,7 @@ export default class Login extends BaseComponent<LoginState> {
     if (isViewLink) {
       const view =
         control === forgot ? "forgot-password" : control === register ? "register" : "login";
+      if (!this.isViewLinkVisible(view)) return;
       if (view === "login" && this.returnToLoginFromHistory()) return;
       this.focusHeading = this.view !== view;
       this.view = view;
@@ -1083,6 +1241,60 @@ export default class Login extends BaseComponent<LoginState> {
     this.updatePasswordVisibility(controls);
   }
 
+  private onDialCodeChange = () => {
+    const { controls } = this;
+    if (!controls || controls.dialCode.disabled) return;
+    this.updatePhoneForDialCode(controls, true);
+  };
+
+  private get dialCodeDisabled() {
+    return !this.allowDialCodeSelect || this.disabled || this.loading || this.mode !== "phone";
+  }
+
+  private resolveDefaultDialCode(options: readonly LoginDialCodeOption[]) {
+    const { defaultDialCode } = this._state;
+    return (
+      options.find(({ dialCode }) => dialCode === defaultDialCode)?.dialCode ?? options[0].dialCode
+    );
+  }
+
+  private updateDialCodeOptions(controls: LoginControls, preserveSelection = true) {
+    const select = controls.dialCode;
+    const previous = select.value;
+    const options = this.dialCodeOptions;
+    const defaultDialCode = this.resolveDefaultDialCode(options);
+    const selected =
+      preserveSelection &&
+      this.allowDialCodeSelect &&
+      options.some(({ dialCode }) => dialCode === previous)
+        ? previous
+        : defaultDialCode;
+    select.replaceChildren(
+      ...options.map(({ dialCode, label }) => {
+        const option = this.ownerDocument.createElement("option");
+        option.value = dialCode;
+        option.defaultSelected = dialCode === defaultDialCode;
+        option.textContent = label ? `${dialCode} ${label}` : dialCode;
+        return option;
+      }),
+    );
+    select.value = selected;
+    select.disabled = this.dialCodeDisabled;
+    this.updatePhoneForDialCode(controls, previous !== "" && previous !== selected);
+  }
+
+  private updatePhoneForDialCode(controls: LoginControls, clearCode: boolean) {
+    const { phone, code } = controls.fields;
+    const pattern = phonePattern(controls.dialCode.value);
+    if (phone.input.getAttribute("pattern") !== pattern)
+      phone.input.setAttribute("pattern", pattern);
+    // 区号改变后，原验证码不再对应当前本地号码。
+    if (clearCode && !String(phone.input.value).startsWith("+")) {
+      code.input.value = "";
+      controls.form.clearValidate();
+    }
+  }
+
   private sendVerificationCode(controls: LoginControls) {
     const { mode } = this;
     if (mode === "email" || this.loading) return;
@@ -1090,16 +1302,26 @@ export default class Login extends BaseComponent<LoginState> {
     if (recipient.disabled || !recipient.reportValidity()) return;
     const address = String(recipient.value).trim();
     const detail: LoginSendCodeDetail = {
-      params: mode === "phone" ? { phone: address } : { email: address, purpose: mode },
+      params:
+        mode === "phone"
+          ? phoneRequestParams(address, controls.dialCode.value)
+          : { email: address, purpose: mode },
     };
     this.emit("send-code", { detail });
   }
 
-  private getSubmitPayload(mode: LoginMode, data: Record<string, string>): LoginSubmitDetail {
+  private getSubmitPayload(
+    mode: LoginMode,
+    data: Record<string, string>,
+    dialCode: string,
+  ): LoginSubmitDetail {
     const { username, password, phone, code } = data;
     switch (mode) {
       case "phone":
-        return { action: "phone-login", params: { phone, code } };
+        return {
+          action: "phone-login",
+          params: { ...phoneRequestParams(phone, dialCode), code },
+        };
       case "forgot-password":
         return { action: "reset-password", params: { email: username, code, password } };
       case "register":
@@ -1136,7 +1358,7 @@ export default class Login extends BaseComponent<LoginState> {
       input.reportValidity();
       return;
     }
-    this.emit("submit", { detail: this.getSubmitPayload(mode, data) });
+    this.emit("submit", { detail: this.getSubmitPayload(mode, data, controls.dialCode.value) });
   };
 }
 

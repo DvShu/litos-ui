@@ -23,11 +23,11 @@
 
 ### 翻译待同步记录
 
-- 中文：docs/components/login.md；英文：docs/en/components/login.md；类别：新增；待同步：英文站暂用中文正文，待翻译注册方式、邮箱与手机登录、找回密码与注册的邮箱验证码及确认密码、表单切换与图片布局演示说明、可选标题说明、协议显示与点击事件、品牌与语言插槽、自动填充说明、提交与发码事件、加载和禁用状态、自定义错误提示演示、API 与接入限制。
+- 中文：docs/components/login.md；英文：docs/en/components/login.md；类别：新增；待同步：英文站暂用中文正文，待翻译注册方式、邮箱与手机登录（含默认区号、禁用切换、通过 `dialCodeOptions` 赋数组的 API 和演示、发码与登录分开传递 `phone` 和 `dialCode`、重置及 `dial-code` part）、找回密码与注册的邮箱验证码及确认密码、6 位数字验证码约束、注册和找回密码入口的显示属性及演示、表单切换与图片布局演示说明、可选标题说明、协议显示与点击事件、品牌与语言插槽、自动填充说明、提交与发码事件、加载和禁用状态、字段校验提示和自定义业务错误演示、API 与接入限制。
 - 中文：docs/components/dropdown.md；英文：docs/en/components/dropdown.md；类别：新增；待同步：当前英文站保留中文正文，待翻译 createDropdown 函数、reference／items 配置、回调、显式样式导入、销毁及演示。
 - 中文：docs/components/radio.md；英文：docs/en/components/radio.md；类别：过期；待同步：空值选择和清空方式、同值选项互斥、独立同名项按表单互斥、组 value 控制选中、无匹配时的业务值及原生提交、分别引入组和选项。
 - 中文：docs/components/checkbox.md；英文：docs/en/components/checkbox.md；类别：过期；待同步：仅选中空值项的编码、截断字符和旧百分号转义的处理、组 value 控制选中、无匹配时的业务值及原生提交、分别引入组和选项。
-- 中文：docs/components/form.md；英文：docs/en/components/form.md；类别：遗漏；待同步：原生表单演示的反馈脚本、独立 Radio／Checkbox 与分组的业务值和原生提交数据对照、显式导入 FormItem 及用到的其他组件、提交失败时的整表错误及动态切换 `emit-error` 的行为。
+- 中文：docs/components/form.md；英文：docs/en/components/form.md；类别：遗漏；待同步：原生表单演示的反馈脚本、独立 Radio／Checkbox 与分组的业务值和原生提交数据对照、显式导入 FormItem 及用到的其他组件、提交失败时的整表错误及动态切换 `emit-error` 的行为、`invalid-message` 的原生约束提示用法。
 - 中文：docs/components/select.md；英文：docs/en/components/select.md；类别：遗漏；待同步：单选显式 `null`／`undefined` 与空字符串的表单区别、单选空字符串选项的标签与校验、对象选项的业务值和原生校验限制、选项值类型、多选空字符串选项的默认值、远程更新选项时保留搜索关键词。
 - 中文：docs/components/select_ori.md；英文：docs/en/components/select_ori.md；类别：遗漏；待同步：默认选项、未匹配值的业务值和必填校验、补齐选项后的恢复行为。
 - 中文：docs/components/md_input.md；英文：docs/en/components/md_input.md；类别：遗漏；待同步：数字类型下无效赋值按空字符串处理。

@@ -1,5 +1,5 @@
 import type { HTMLAttributes } from "preact";
-import type { LoginEventMap, LoginMethod, LoginView } from "litos-ui/login";
+import type { LoginDialCodeOption, LoginEventMap, LoginMethod, LoginView } from "litos-ui/login";
 
 interface ButtonProps extends HTMLAttributes<HTMLDivElement> {
   type?: "primary" | "default" | "link";
@@ -72,7 +72,14 @@ interface LoginProps extends HTMLAttributes<HTMLElement> {
   view?: LoginView;
   "sync-history"?: boolean;
   "login-method"?: LoginMethod;
+  "default-dial-code"?: string;
+  "allow-dial-code-select"?: "true" | "false";
+  defaultDialCode?: string | null;
+  allowDialCodeSelect?: boolean;
+  dialCodeOptions?: readonly LoginDialCodeOption[] | null;
   "show-method-switch"?: "true" | "false";
+  "allow-register"?: "true" | "false";
+  "allow-forgot-password"?: "true" | "false";
   "show-image"?: "true" | "false";
   reverse?: boolean;
   heading?: string;
@@ -125,6 +132,7 @@ type InputProps = HTMLAttributes<HTMLElement> & {
   autocomplete?: string;
   readonly?: boolean;
   placeholder?: string;
+  "invalid-message"?: string;
   value?: string;
   oninput?: (e: CustomEvent) => void;
   type?: string;

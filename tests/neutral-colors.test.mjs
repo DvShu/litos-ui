@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
@@ -40,23 +40,6 @@ function contrast(foreground, background) {
 }
 const base = variables(read("styles/vars.css"));
 const dark = variables(read("styles/dark.css"), ":root.dark");
-const loginThemes = readdirSync(new URL("../styles/themes", import.meta.url)).filter((file) =>
-  file.endsWith(".css"),
-);
-test("Login method fallback text has at least 4.5:1 contrast across the built-in themes", () => {
-  for (const file of ["", ...loginThemes]) {
-    const theme = file ? variables(read(`styles/themes/${file}`)) : {};
-    for (const isDark of [false, true]) {
-      const vars = { ...base, ...theme, ...(isDark ? dark : {}) };
-      const foreground = rgb(vars["--l-login-method-fallback-color"]);
-      const background = rgb(vars["--l-primary-color"]);
-      assert.ok(
-        contrast(foreground, background) >= 4.5,
-        `${file || "default"} ${isDark ? "dark" : "light"}`,
-      );
-    }
-  }
-});
 const tag = read("src/components/tag/index.less").match(/:host\(\.l-tag--info\)\s*\{([^}]+)\}/)[1];
 const tagVars = Object.fromEntries(
   [...tag.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]),

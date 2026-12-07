@@ -364,7 +364,7 @@ Add `sync-history` to restore the form from the URL’s `view` query parameter. 
 | `--l-login-min-height` | 双栏 `30rem`，单栏随内容 | 登录区域最小高度，整页布局可设为 `100dvh`。 |
 | `--l-login-background` | `var(--l-fill-secondary-color, #f5f5f5)` | 整个登录区域的背景，支持颜色和渐变。 |
 | `--l-form-control-height` | `40px` | Controls the input and form button height, with a minimum of `3rem`. Login method buttons have a separate `2.5rem` minimum height. |
-| `--l-login-method-text-color` | Automatic contrast | Overrides the selected method’s text and icon color. |
+| `--l-login-method-text-color` | `#fff` | Overrides the selected method’s text and icon color. |
 
 ### CSS Parts
 

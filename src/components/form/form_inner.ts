@@ -201,6 +201,7 @@ export default class FormInner<T = Record<string, any>> extends BaseComponent<T>
       "inner-block",
       "required",
       "pattern",
+      "invalid-message",
       "minlength",
       "maxlength",
       "min",
@@ -656,6 +657,7 @@ export default class FormInner<T = Record<string, any>> extends BaseComponent<T>
         flags.badInput = true;
         message = "请输入有效值";
       }
+      message = this.getAttribute("invalid-message")?.trim() || message;
       const submissionError = this.nativeSubmissionError;
       if (submissionError) {
         flags.customError = true;

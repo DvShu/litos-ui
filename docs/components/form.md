@@ -826,6 +826,7 @@ FormItem 当前没有单独派发 focus 或 blur 自定义事件。需要监听�
 | `inner-block` | 宽度是否铺满，支持此布局的控件可局部覆盖上级配置 | `boolean` | 继承上级配置 |
 | `readonly` | 只读约束，仅对支持只读的输入类型生效 | `boolean` | `false` |
 | `pattern` | 文本格式约束，仅对支持该约束的输入类型生效 | `string` | 未设置 |
+| `invalid-message` | 为必填、格式、长度等原生约束提供自定义错误提示。留空时使用默认提示。 | `string` | 未设置 |
 | `minlength`、`maxlength` | 文本长度约束 | `number` | 未设置 |
 | `min`、`max`、`step` | 数值或日期约束，按控件类型生效 | `number` 或 `string` | 未设置 |
 

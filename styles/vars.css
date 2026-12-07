@@ -7,7 +7,6 @@ html:root:where([data-theme]) {
   --l-disabled-color: #e6e6e6;
   /* 主题(primary)颜色 - 明亮蓝系列 */
   --l-primary-contrast-color: #ffffff;
-  --l-login-method-fallback-color: #000000;
   --l-primary-color: #007bff; /* 主色调：明亮蓝 */
   --l-primary-color-light1: #3399ff; /* 浅 1 */
   --l-primary-color-light2: #66b3ff; /* 浅 2 */

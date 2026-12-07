@@ -1,4 +1,4 @@
-import type Login from "../../../src/components/login";
+import type { default as Login, LoginPhoneCodeRequest } from "../../../src/components/login";
 import { loginDemoCopy } from "./login-demo-language";
 
 type DemoStatus = "success" | "codeSent" | "registered" | "resetDone";
@@ -26,6 +26,8 @@ export function bindLoginDemoAuth(
   if (signal.aborted) return;
 
   const demoPhone = "+12025550142";
+  const matchesDemoPhone = ({ phone, dialCode }: LoginPhoneCodeRequest) =>
+    dialCode === undefined ? phone === demoPhone : dialCode === "+1" && phone === "2025550142";
   const demoCode = "123456";
   const getForm = () => (login.view === "login" ? login.loginMethod : login.view);
   let currentForm = getForm();
@@ -95,7 +97,7 @@ export function bindLoginDemoAuth(
             : undefined;
         }
         if (params.code !== demoCode) return;
-        if (action === "phone-login") return params.phone === demoPhone ? "success" : undefined;
+        if (action === "phone-login") return matchesDemoPhone(params) ? "success" : undefined;
         return action === "register" ? "registered" : "resetDone";
       }, "submitFailed");
     },
@@ -105,7 +107,7 @@ export function bindLoginDemoAuth(
     "send-code",
     ({ detail: { params } }) => {
       return run(
-        () => ("phone" in params && params.phone !== demoPhone ? undefined : "codeSent"),
+        () => ("phone" in params && !matchesDemoPhone(params) ? undefined : "codeSent"),
         "codeFailed",
       );
     },

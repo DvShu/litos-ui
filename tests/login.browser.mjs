@@ -157,6 +157,39 @@ function verifyInitialRender() {
       disabled.shadowRoot.querySelector('l-button[html-type="submit"]').matches(":disabled"),
   );
   disabled.remove();
+
+  const configured = inertDocument.createElement("l-login");
+  configured.setAttribute("login-method", "phone");
+  configured.setAttribute("default-dial-code", "65");
+  configured.setAttribute("allow-dial-code-select", "false");
+  scope.append(configured);
+  const dialCode = configured.shadowRoot.querySelector(".dial-code");
+  check(
+    "initial attributes lock a built-in calling code before the first frame",
+    dialCode.disabled &&
+      dialCode.value === "+65" &&
+      dialCode.selectedOptions[0].textContent === "+65 新加坡" &&
+      configured.defaultDialCode === "+65",
+  );
+  configured.remove();
+
+  const pending = inertDocument.createElement("l-login");
+  pending.loginMethod = "phone";
+  pending.dialCodeOptions = [{ dialCode: "+44", label: "英国" }, { dialCode: "+81" }];
+  pending.defaultDialCode = "+81";
+  pending.allowDialCodeSelect = false;
+  scope.append(pending);
+  const pendingDialCode = pending.shadowRoot.querySelector(".dial-code");
+  check(
+    "calling code properties assigned before upgrade apply the custom array directly",
+    pendingDialCode.value === "+81" &&
+      pendingDialCode.disabled &&
+      pending.getAttribute("default-dial-code") === "+81" &&
+      pending.getAttribute("allow-dial-code-select") === "false" &&
+      pending.dialCodeOptions.length === 2 &&
+      !pending.hasAttribute("dial-code-options"),
+  );
+  pending.remove();
 }
 
 async function setup() {
@@ -318,7 +351,12 @@ async function verifyKeyboardSubmit() {
 
 async function verifyMissingPassword() {
   await settle();
-  check("missing password does not emit a submit event", submitEvents.length === 0);
+  check(
+    "a missing password reports a field-specific message without submitting",
+    passwordField().validity.valueMissing &&
+      passwordField().validationMessage === "请输入密码" &&
+      submitEvents.length === 0,
+  );
 }
 
 async function verifyErrorsAndReset() {
@@ -772,22 +810,35 @@ async function verifyLogoSource() {
 }
 
 async function verifyFieldFocus() {
-  const primaryColor = "rgb(18, 128, 82)";
-  const contrastColor = "rgb(255, 246, 207)";
+  const primaryColor = "rgb(0, 123, 255)";
   boundary.style.setProperty("--l-primary-color", primaryColor);
-  boundary.style.setProperty("--l-login-method-text-color", contrastColor);
   await settle();
   const selectedMethod = root().querySelector('.method-switch button[aria-pressed="true"]');
   const selectedGlyph = selectedMethod
     .querySelector("l-mail-outline-icon")
     .shadowRoot.querySelector("path");
   const forgotLink = root().querySelector('a[data-view="forgot-password"]');
+  const white = "rgb(255, 255, 255)";
+  check(
+    "the selected login method uses white text and icon on the primary color by default",
+    getComputedStyle(selectedMethod).backgroundColor === primaryColor &&
+      getComputedStyle(selectedMethod).color === white &&
+      getComputedStyle(selectedGlyph).stroke === white,
+  );
+  const contrastColor = "rgb(34, 34, 34)";
+  boundary.style.setProperty("--l-login-method-text-color", contrastColor);
   check(
     "the selected login method, its icon and form links inherit the current theme colors",
     getComputedStyle(selectedMethod).backgroundColor === primaryColor &&
       getComputedStyle(selectedMethod).color === contrastColor &&
       getComputedStyle(selectedGlyph).stroke === contrastColor &&
       getComputedStyle(forgotLink).color === primaryColor,
+  );
+  boundary.style.removeProperty("--l-login-method-text-color");
+  check(
+    "removing the custom foreground restores the selected method's white text and icon",
+    getComputedStyle(selectedMethod).color === white &&
+      getComputedStyle(selectedGlyph).stroke === white,
   );
   for (const field of [usernameField(), passwordField()]) {
     const input = field.shadowRoot.querySelector("input");
@@ -815,7 +866,6 @@ async function verifyFieldFocus() {
     input.blur();
   }
   boundary.style.removeProperty("--l-primary-color");
-  boundary.style.removeProperty("--l-login-method-text-color");
 }
 
 async function verifyAgreements() {
@@ -1037,12 +1087,16 @@ async function verifyAgreementUrls() {
 
 async function verifyLoginModes() {
   const shadow = root();
-  const phone = shadow.querySelector("#login-phone").shadowRoot.querySelector("input");
-  const code = shadow.querySelector("#login-code").shadowRoot.querySelector("input");
+  const phoneField = shadow.querySelector("#login-phone");
+  const phone = phoneField.shadowRoot.querySelector("input");
+  const codeField = shadow.querySelector("#login-code");
+  const code = codeField.shadowRoot.querySelector("input");
   const confirmationField = shadow.querySelector("#login-confirmation");
   const confirmation = confirmationField.shadowRoot.querySelector("input");
   const switcher = shadow.querySelector(".method-switch");
   const send = shadow.querySelector(".send-code");
+  const fieldError = (field) =>
+    field.closest("l-form-item").shadowRoot.querySelector(".l-form-item__error")?.textContent;
   check(
     "the password toggle and primary text code button use the shared input suffix",
     toggle().assignedSlot?.name === "suffix" &&
@@ -1101,12 +1155,27 @@ async function verifyLoginModes() {
   );
   enter(phone, "not a phone");
   send.click();
-  check("sending a code requires a valid phone number", codeEvents.length === startCodes);
+  await settle();
+  check(
+    "sending a code requires a valid phone number and shows its field-specific message",
+    codeEvents.length === startCodes &&
+      phoneField.validity.patternMismatch &&
+      phoneField.validationMessage === "请输入正确的手机号" &&
+      fieldError(phoneField) === "请输入正确的手机号",
+  );
+  login.setAttribute("locale", "en");
+  await settle();
+  check(
+    "changing locale updates an already visible validation message",
+    fieldError(phoneField) === "Enter a valid phone number.",
+  );
+  login.removeAttribute("locale");
+  await settle();
   enter(phone, phoneNumber);
   send.click();
   const phoneEvent = codeEvents.at(-1);
   check(
-    "send-code crosses Shadow DOM and contains only the phone params",
+    "send-code crosses Shadow DOM and preserves an explicitly entered international number",
     codeEvents.length === startCodes + 1 &&
       phoneEvent.bubbles &&
       phoneEvent.composed &&
@@ -1129,11 +1198,26 @@ async function verifyLoginModes() {
     "switching methods retains the phone number and removes email-only actions",
     phone.value === phoneNumber && shadow.querySelector(".view-actions").hidden,
   );
+  for (const invalidCode of ["01234", "0012345", "12x456"]) {
+    enter(code, invalidCode);
+    requestSubmit();
+    check(
+      `phone login rejects a code that is not six digits: ${invalidCode}`,
+      codeField.validity.patternMismatch &&
+        codeField.validationMessage === "请输入正确的验证码" &&
+        submitEvents.length === start,
+    );
+  }
+  await settle();
+  check(
+    "an invalid verification code shows a field-specific message",
+    fieldError(codeField) === "请输入正确的验证码",
+  );
   enter(code, "001234");
   requestSubmit();
   await settle();
   check(
-    "phone login emits the phone and code with leading zeros and preserves the code",
+    "phone login preserves an explicitly entered international number and leading zeros in the code",
     submitEvents.length === start + 1 &&
       matchesDetail(submitEvents.at(-1), {
         action: "phone-login",
@@ -1153,6 +1237,43 @@ async function verifyLoginModes() {
     actionGap >= 0 && actionGap <= 16,
   );
   const page = location.href;
+  login.setAttribute("allow-register", "false");
+  registerLink.click();
+  await settle();
+  check(
+    "hiding the registration link leaves password recovery available",
+    !registerLink.checkVisibility() && forgotLink.checkVisibility() && login.view === "login",
+  );
+  login.removeAttribute("allow-register");
+  login.setAttribute("allow-forgot-password", "false");
+  forgotLink.click();
+  await settle();
+  check(
+    "hiding the password recovery link leaves registration available",
+    !forgotLink.checkVisibility() && registerLink.checkVisibility() && login.view === "login",
+  );
+  login.setAttribute("allow-register", "false");
+  await settle();
+  registerLink.focus();
+  forgotLink.focus();
+  check(
+    "hiding both links removes the empty action row and its focus targets",
+    shadow.querySelector(".view-actions").hidden &&
+      shadow.activeElement !== registerLink &&
+      shadow.activeElement !== forgotLink,
+  );
+  login.view = "register";
+  await settle();
+  const backLink = shadow.querySelector('a[data-view="login"][href]');
+  check("an explicitly selected form still shows the return link", backLink.checkVisibility());
+  backLink.click();
+  login.removeAttribute("allow-register");
+  login.removeAttribute("allow-forgot-password");
+  await settle();
+  check(
+    "removing the link attributes restores both default actions",
+    login.view === "login" && registerLink.checkVisibility() && forgotLink.checkVisibility(),
+  );
   login.disabled = true;
   await settle();
   registerLink.click();
@@ -1180,7 +1301,12 @@ async function verifyLoginModes() {
   );
   enter(username(), "invalid-email");
   send.click();
-  check("requesting an email code requires a valid email", codeEvents.length === startCodes + 1);
+  check(
+    "requesting an email code requires a valid address and shows the email validation message",
+    codeEvents.length === startCodes + 1 &&
+      usernameField().validity.typeMismatch &&
+      usernameField().validationMessage === "请输入正确的邮箱地址",
+  );
   enter(username(), credentials.username);
   send.click();
   await settle();
@@ -1216,7 +1342,6 @@ async function verifyLoginModes() {
       code.value === "001234",
   );
 
-  const backLink = shadow.querySelector('a[data-view="login"][href]');
   check(
     "the return link has the same color and underline as the forgot-password link",
     getComputedStyle(backLink).color === getComputedStyle(forgotLink).color &&
@@ -1273,6 +1398,190 @@ async function verifyLoginModes() {
       confirmation.value === credentials.password &&
       code.value === "012345",
   );
+}
+
+async function verifyDialCodes() {
+  login.view = "login";
+  login.loginMethod = "phone";
+  login.reset();
+  await settle();
+
+  const shadow = root();
+  const dialCode = shadow.querySelector('select[part="dial-code"]');
+  const phone = shadow.querySelector("#login-phone").shadowRoot.querySelector("input");
+  const code = shadow.querySelector("#login-code").shadowRoot.querySelector("input");
+  const send = shadow.querySelector(".send-code");
+  const enter = (input, value) => {
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  };
+  const select = (value) => {
+    dialCode.value = value;
+    dialCode.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const expected = [
+    ["+86", "13800138000"],
+    ["+852", "91234567"],
+    ["+60", "0123456789", "123456789"],
+    ["+65", "81234567"],
+    ["+1", "2025550142"],
+  ];
+  check(
+    "a labeled native select offers all five calling codes and defaults to mainland China",
+    dialCode.value === "+86" &&
+      dialCode.selectedOptions[0].textContent === "+86 中国大陆" &&
+      dialCode.getAttribute("aria-label") === "国家或地区电话区号" &&
+      [...dialCode.options].map((option) => option.value).join() ===
+        expected.map(([prefix]) => prefix).join() &&
+      dialCode.assignedSlot?.name === "prefix",
+  );
+  for (const [prefix, localNumber, nationalNumber = localNumber] of expected) {
+    const codes = codeEvents.length;
+    const submissions = submitEvents.length;
+    select(prefix);
+    enter(phone, localNumber);
+    send.click();
+    enter(code, "001234");
+    requestSubmit();
+    check(
+      `${prefix} passes the calling code separately for code requests and login`,
+      codeEvents.length === codes + 1 &&
+        matchesDetail(codeEvents.at(-1), { params: { phone: nationalNumber, dialCode: prefix } }) &&
+        submitEvents.length === submissions + 1 &&
+        matchesDetail(submitEvents.at(-1), {
+          action: "phone-login",
+          params: { phone: nationalNumber, dialCode: prefix, code: "001234" },
+        }),
+    );
+  }
+  const codes = codeEvents.length;
+  const submissions = submitEvents.length;
+  select("+852");
+  check(
+    "changing the prefix preserves the local number and clears its old code",
+    phone.value === "2025550142" && code.value === "",
+  );
+  enter(phone, "1234567890123");
+  send.click();
+  enter(code, "123456");
+  requestSubmit();
+  check(
+    "a local number that exceeds the international length limit cannot request a code or sign in",
+    codeEvents.length === codes && submitEvents.length === submissions,
+  );
+
+  login.setAttribute("locale", "en");
+  boundary.style.inlineSize = "300px";
+  await settle();
+  check(
+    "localization preserves the selector value and a narrow layout leaves space for the number",
+    dialCode.value === "+852" &&
+      dialCode.selectedOptions[0].textContent === "+852 HK" &&
+      dialCode.getAttribute("aria-label") === "Country or region calling code" &&
+      dialCode.getBoundingClientRect().right <= phone.getBoundingClientRect().left &&
+      phone.getBoundingClientRect().width >= 100,
+  );
+  dialCode.focus();
+  check(
+    "the native selector receives focus without an outline or a thicker phone field border",
+    shadow.activeElement === dialCode &&
+      getComputedStyle(dialCode).outlineStyle === "none" &&
+      getComputedStyle(phone.getRootNode().host).borderInlineStartWidth === "1px",
+  );
+  login.loading = true;
+  await settle();
+  check("loading disables the calling code selector", dialCode.disabled);
+  login.loading = false;
+  login.disabled = true;
+  await settle();
+  check("disabling Login disables its calling code selector", dialCode.disabled);
+  login.disabled = false;
+  login.removeAttribute("locale");
+  boundary.style.removeProperty("inline-size");
+  login.reset();
+  await settle();
+  check(
+    "reset restores the default calling code and empties the phone and verification code",
+    !dialCode.disabled && dialCode.value === "+86" && phone.value === "" && code.value === "",
+  );
+
+  const originalCodes = codeEvents.length;
+  const originalSubmissions = submitEvents.length;
+  const customLabel = "<strong>英国</strong>";
+  login.dialCodeOptions = [
+    { dialCode: "44", label: customLabel },
+    { dialCode: "+44", label: "Duplicate" },
+    { dialCode: "+0", label: "Invalid" },
+    { dialCode: "+81", label: "日本" },
+  ];
+  check(
+    "custom options normalize the prefix, render plain text, and fall back to their first item",
+    login.defaultDialCode === "+44" &&
+      dialCode.value === "+44" &&
+      dialCode.options.length === 2 &&
+      dialCode.options[0].textContent === `+44 ${customLabel}` &&
+      !dialCode.querySelector("strong") &&
+      login.dialCodeOptions[0].dialCode === "+44" &&
+      !login.hasAttribute("dial-code-options"),
+  );
+  const options = login.dialCodeOptions;
+  options[0].label = "Changed outside Login";
+  login.setAttribute("locale", "en");
+  await settle();
+  check(
+    "the option list getter returns a copy and locale changes preserve custom labels",
+    dialCode.options[0].textContent === `+44 ${customLabel}`,
+  );
+  login.defaultDialCode = "+81";
+  check("changing the default selects it immediately", dialCode.value === "+81");
+  select("+44");
+  login.dialCodeOptions = [
+    { dialCode: "+81", label: "Japan" },
+    { dialCode: "+44", label: "UK" },
+  ];
+  check(
+    "assigning a new options array preserves the current selection when available",
+    dialCode.value === "+44" && dialCode.selectedOptions[0].textContent === "+44 UK",
+  );
+  enter(phone, "9012345678");
+  enter(code, "123456");
+  login.allowDialCodeSelect = false;
+  check(
+    "locking the selector switches to the configured default, clears the old code, and emits nothing",
+    dialCode.disabled &&
+      dialCode.value === "+81" &&
+      code.value === "" &&
+      codeEvents.length === originalCodes &&
+      submitEvents.length === originalSubmissions,
+  );
+  send.click();
+  enter(code, "123456");
+  requestSubmit();
+  check(
+    "both requests use the locked calling code for a local number",
+    codeEvents.length === originalCodes + 1 &&
+      matchesDetail(codeEvents.at(-1), { params: { phone: "9012345678", dialCode: "+81" } }) &&
+      submitEvents.length === originalSubmissions + 1 &&
+      matchesDetail(submitEvents.at(-1), {
+        action: "phone-login",
+        params: { phone: "9012345678", dialCode: "+81", code: "123456" },
+      }),
+  );
+  login.setAttribute("allow-dial-code-select", "true");
+  select("+44");
+  login.reset();
+  check(
+    "reset restores the configured default instead of the built-in default",
+    !dialCode.disabled && dialCode.value === "+81",
+  );
+  login.dialCodeOptions = null;
+  check(
+    "clearing the options property restores the built-in list and resolves the default",
+    dialCode.options.length === 5 && login.defaultDialCode === "+86" && dialCode.value === "+86",
+  );
+  login.defaultDialCode = null;
+  login.removeAttribute("allow-dial-code-select");
+  login.removeAttribute("locale");
 }
 
 async function verifyExternalLoading() {
@@ -1468,6 +1777,7 @@ window.loginFixture = {
   verifyAgreements,
   verifyAgreementUrls,
   verifyLoginModes,
+  verifyDialCodes,
   verifyExternalLoading,
   verifyDemoRequestOnFormSwitch,
   verifyHistorySync,

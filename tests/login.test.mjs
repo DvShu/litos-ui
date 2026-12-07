@@ -116,6 +116,7 @@ for (const [name, path] of [
             "verifyAgreements",
             "verifyAgreementUrls",
             "verifyLoginModes",
+            "verifyDialCodes",
             "verifyExternalLoading",
             "verifyDemoRequestOnFormSwitch",
             "verifyHistorySync",
