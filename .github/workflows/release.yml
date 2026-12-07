@@ -137,7 +137,7 @@ jobs:
         run: |
           tarball="$RUNNER_TEMP/litos-ui.tgz"
           registry="https://registry.npmjs.org/"
-          if npm publish "$tarball" --registry "$registry" --ignore-scripts; then
+          if npm publish "$tarball" --registry "$registry" --tag=latest --ignore-scripts; then
             exit 0
           fi
 
