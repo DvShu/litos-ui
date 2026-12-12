@@ -1240,6 +1240,7 @@ export default class Login extends BaseComponent<LoginState> {
     const seconds = Math.ceil(remaining / 1000);
     const text = messages[this._state.locale];
     setText(sendCode, seconds ? `${seconds}s` : text.sendCode);
+    sendCode.classList.toggle("is-counting-down", seconds > 0);
     if (seconds) {
       const label = text.resendCodeAfter(seconds);
       if (sendCode.getAttribute("aria-label") !== label) sendCode.setAttribute("aria-label", label);

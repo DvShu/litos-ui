@@ -1788,6 +1788,12 @@ async function verifySendCodeCountdown(advance) {
   scope.append(demo);
   const shadow = () => demo.shadowRoot;
   const button = () => shadow().querySelector(".send-code");
+  const buttonColor = () => {
+    const native = button().shadowRoot.querySelector("button");
+    for (const transition of native.getAnimations()) transition.finish();
+    return getComputedStyle(native).color;
+  };
+  const readyColor = buttonColor();
   const count = codeEvents.length;
   const submitted = [];
   demo.addEventListener("submit", ({ detail }) => submitted.push(detail));
@@ -1804,6 +1810,16 @@ async function verifySendCodeCountdown(advance) {
     check(
       "a valid send starts at 60 seconds and guards against duplicate click events",
       codeEvents.length === count + 1 && button().disabled && button().textContent === "60s",
+    );
+    check(
+      "the countdown uses the readable default login text color",
+      buttonColor() === "rgb(34, 34, 34)",
+    );
+    demo.style.setProperty("--l-fill-secondary-color", "#262626");
+    demo.style.setProperty("--l-text-color", "rgba(255, 255, 255, 0.88)");
+    check(
+      "the countdown follows the dark theme text color",
+      buttonColor() === getComputedStyle(demo).color,
     );
     shadow().querySelector("#login-code").value = "123456";
     shadow().querySelector("form").requestSubmit();
@@ -1846,7 +1862,10 @@ async function verifySendCodeCountdown(advance) {
     );
     demo.loading = false;
     await settle();
-    check("the expired send button is enabled when loading ends", !button().disabled);
+    check(
+      "the expired send button restores its enabled state and action color when loading ends",
+      !button().disabled && buttonColor() === readyColor,
+    );
 
     shadow().querySelector("#login-email").value = credentials.email;
     button().click();
